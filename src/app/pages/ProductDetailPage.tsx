@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import emailjs from '@emailjs/browser';
 import { EMAILJS_CONFIG } from '../../config/emailjs';
-import { productsAPI, type Product } from '../../config/api';
+import { productsAPI, ProductNotFoundError, type Product } from '../../config/api';
 import { metaPixelEvents } from '../../config/metaPixel';
 import { ProductGallery } from '../components/ProductGallery';
 import { OrderModal } from '../components/ui/OrderModal';
@@ -124,8 +124,20 @@ export const ProductDetailPage = () => {
         setIsLoading(false);
         if (!cached) metaPixelEvents.viewContent(data.name, productId(data), data.price);
       } catch (error) {
+        if (cancelled) return;
+        // Produit supprimé ou masqué par l'admin : on n'affiche plus l'ancienne copie en cache
+        if (error instanceof ProductNotFoundError) {
+          try {
+            localStorage.setItem('cached_products', JSON.stringify(readCachedProducts().filter((p) => productId(p) !== id)));
+          } catch {
+            /* cache inaccessible */
+          }
+          setSelectedProduct(null);
+          setIsLoading(false);
+          return;
+        }
         console.error('Erreur au chargement du produit :', error);
-        if (!cancelled && !cached) {
+        if (!cached) {
           setSelectedProduct(null);
           setIsLoading(false);
         }

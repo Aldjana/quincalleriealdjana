@@ -15,6 +15,14 @@ const checkAuth = (response: Response) => {
   }
 };
 
+/** Produit supprimé ou désactivé par l'admin (réponse 404). */
+export class ProductNotFoundError extends Error {
+  constructor() {
+    super('Produit introuvable');
+    this.name = 'ProductNotFoundError';
+  }
+}
+
 export interface Product {
   _id?: string;
   id?: number;
@@ -27,6 +35,8 @@ export interface Product {
   rating: number;
   stock?: number;
   featured?: boolean;
+  /** false = produit désactivé, masqué de la boutique ; absent = actif */
+  active?: boolean;
 }
 
 export const productsAPI = {
@@ -36,8 +46,22 @@ export const productsAPI = {
     return response.json();
   },
 
+  /** Catalogue complet pour l'admin, produits désactivés compris. */
+  getAllAdmin: async (): Promise<Product[]> => {
+    const response = await fetch(`${API_BASE_URL}/api/products/admin/all`, {
+      headers: authHeaders(),
+      cache: 'no-store',
+    });
+    checkAuth(response);
+    // Ancien serveur sans cette route : on se rabat sur la liste publique
+    if (response.status === 404) return productsAPI.getAll();
+    if (!response.ok) throw new Error('Erreur lors de la récupération des produits');
+    return response.json();
+  },
+
   getById: async (id: string): Promise<Product> => {
-    const response = await fetch(`${API_BASE_URL}/api/products/${id}`);
+    const response = await fetch(`${API_BASE_URL}/api/products/${encodeURIComponent(id)}`);
+    if (response.status === 404) throw new ProductNotFoundError();
     if (!response.ok) throw new Error('Produit introuvable');
     return response.json();
   },

@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ShoppingBag, Plus, Minus, Trash2, ArrowLeft, ArrowRight, CreditCard, Check } from 'lucide-react';
+import { ShoppingBag, Plus, Minus, Trash2, ArrowLeft, ArrowRight, CreditCard, Check, Info } from 'lucide-react';
 import emailjs from '@emailjs/browser';
 import { EMAILJS_CONFIG } from '../../config/emailjs';
 import { metaPixelEvents } from '../../config/metaPixel';
+import { productsAPI, ProductNotFoundError } from '../../config/api';
 import { useCart } from '../context/CartContext';
 import { OrderModal } from '../components/ui/OrderModal';
 import { Price, Toast } from '../components/ui/primitives';
@@ -17,6 +18,33 @@ export const CartPage = () => {
   const [showNotification, setShowNotification] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderError, setOrderError] = useState('');
+  const [removedNames, setRemovedNames] = useState<string[]>([]);
+
+  // Retire du panier les produits que l'admin a masqués ou supprimés depuis leur ajout
+  useEffect(() => {
+    let cancelled = false;
+    const items = cart.filter((item) => item._id || item.id != null);
+    if (items.length === 0) return;
+    Promise.all(
+      items.map((item) =>
+        productsAPI
+          .getById(String(item._id ?? item.id))
+          .then(() => null)
+          .catch((err) => (err instanceof ProductNotFoundError ? item : null))
+      )
+    ).then((results) => {
+      if (cancelled) return;
+      const gone = results.filter((r): r is (typeof items)[number] => r !== null);
+      if (gone.length === 0) return;
+      gone.forEach((item) => removeFromCart((item._id ?? item.id) as string | number));
+      setRemovedNames(gone.map((item) => item.name));
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Vérification unique à l'ouverture du panier
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [formData, setFormData] = useState({
     customerName: '',
     customerPhone: '',
@@ -129,6 +157,16 @@ export const CartPage = () => {
             </p>
           )}
         </div>
+
+        {removedNames.length > 0 && (
+          <div role="status" className="mt-6 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3.5 text-sm text-amber-900">
+            <Info className="mt-0.5 h-4 w-4 shrink-0" />
+            <p>
+              {removedNames.length > 1 ? 'Ces produits ne sont plus disponibles et ont été retirés de votre panier : ' : "Ce produit n'est plus disponible et a été retiré de votre panier : "}
+              <strong>{removedNames.join(', ')}</strong>
+            </p>
+          </div>
+        )}
 
         {cart.length === 0 ? (
           <div className="flex animate-rise flex-col items-center px-4 py-20 text-center sm:py-28">

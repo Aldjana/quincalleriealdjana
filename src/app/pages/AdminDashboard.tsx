@@ -19,6 +19,8 @@ import {
   ImageIcon,
   Boxes,
   CheckCircle2,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import {
   PieChart,
@@ -71,6 +73,8 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [visibilityFilter, setVisibilityFilter] = useState<VisibilityFilter>('all');
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
   const [formData, setFormData] = useState({
     name: '',
@@ -80,6 +84,7 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
     rating: '4.5',
     description: '',
     featured: false,
+    active: true,
   });
 
   useEffect(() => {
@@ -89,7 +94,7 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
   const loadProducts = async () => {
     try {
       setLoading(true);
-      const data = await productsAPI.getAll();
+      const data = await productsAPI.getAllAdmin();
       setProducts(data);
       setError('');
     } catch (err) {
@@ -132,6 +137,7 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
         images: selectedImages,
         description: formData.description.trim(),
         featured: formData.featured,
+        active: formData.active,
       };
 
       if (editingProduct && (editingProduct._id || editingProduct.id)) {
@@ -151,6 +157,7 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
         rating: '4.5',
         description: '',
         featured: false,
+        active: true,
       });
       setSelectedImages([]);
       setActiveTab('products');
@@ -175,6 +182,26 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
     }
   };
 
+  // Masquer / réafficher un produit dans la boutique (ex. : rupture puis retour en stock)
+  const handleToggleActive = async (product: Product) => {
+    const id = product._id ?? (product.id != null ? String(product.id) : '');
+    if (!id || togglingId) return;
+    const nextActive = !isProductActive(product);
+    setTogglingId(id);
+    // Mise à jour immédiate de la liste, annulée en cas d'erreur
+    setProducts((prev) => prev.map((p) => ((p._id ?? String(p.id)) === id ? { ...p, active: nextActive } : p)));
+    try {
+      await productsAPI.update(id, { active: nextActive });
+      setMessage(nextActive ? `« ${product.name} » est de nouveau visible dans la boutique.` : `« ${product.name} » est masqué de la boutique.`);
+      setTimeout(() => setMessage(''), 3000);
+    } catch (err) {
+      setProducts((prev) => prev.map((p) => ((p._id ?? String(p.id)) === id ? { ...p, active: !nextActive } : p)));
+      setMessage(err instanceof Error ? `Erreur : ${err.message}` : 'Erreur lors du changement de visibilité');
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
   const handleEdit = (product: Product) => {
     setEditingProduct(product);
     setFormData({
@@ -185,6 +212,7 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
       rating: String(product.rating),
       description: product.description ?? '',
       featured: product.featured ?? false,
+      active: isProductActive(product),
     });
     setSelectedImages(product.images && product.images.length > 0 ? product.images : [product.image]);
     setActiveTab('add');
@@ -202,6 +230,7 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
       outOfStock: products.filter((p) => (p.stock || 0) === 0).length,
       lowStock: products.filter((p) => (p.stock || 0) > 0 && (p.stock || 0) <= 5).length,
       featured: products.filter((p) => p.featured).length,
+      hidden: products.filter((p) => !isProductActive(p)).length,
       avgRating:
         products.length > 0
           ? (products.reduce((sum, p) => sum + (p.rating || 0), 0) / products.length).toFixed(1)
@@ -253,20 +282,23 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(
-      (p) =>
+    return products.filter((p) => {
+      if (visibilityFilter === 'visible' && !isProductActive(p)) return false;
+      if (visibilityFilter === 'hidden' && isProductActive(p)) return false;
+      if (!q) return true;
+      return (
         p.name.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q) ||
-        p.description?.toLowerCase().includes(q)
-    );
-  }, [products, searchQuery]);
+        !!p.description?.toLowerCase().includes(q)
+      );
+    });
+  }, [products, searchQuery, visibilityFilter]);
 
   // Catégories déjà utilisées (suggestions du formulaire)
   const existingCategories = useMemo(() => getCategories(products), [products]);
 
   // Pagination de la liste (côté navigateur) — revient à la page 1 à chaque recherche
-  const pagination = usePagination(filteredProducts, ADMIN_PER_PAGE, searchQuery);
+  const pagination = usePagination(filteredProducts, ADMIN_PER_PAGE, `${searchQuery}|${visibilityFilter}`);
 
   const navItems: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'overview', label: 'Vue d\'ensemble', icon: <LayoutDashboard className="h-4.5 w-4.5" /> },
@@ -291,6 +323,7 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
       rating: '4.5',
       description: '',
       featured: false,
+      active: true,
     });
     setSelectedImages([]);
   };
@@ -450,7 +483,7 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
           {activeTab === 'overview' && (
             <div className="animate-rise space-y-6">
               <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line xl:grid-cols-4">
-                <StatCard icon={<Package className="h-4.5 w-4.5" />} label="Total produits" value={stats.total} sub={`${stats.featured} en vedette`} highlight />
+                <StatCard icon={<Package className="h-4.5 w-4.5" />} label="Total produits" value={stats.total} sub={`${stats.featured} en vedette${stats.hidden ? ` · ${stats.hidden} masqué${stats.hidden > 1 ? 's' : ''}` : ''}`} highlight />
                 <StatCard
                   icon={<DollarSign className="h-4.5 w-4.5" />}
                   label="Valeur du stock"
@@ -622,6 +655,34 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
                 </div>
               </div>
 
+              <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-3 sm:px-6" role="group" aria-label="Filtrer par visibilité">
+                {(
+                  [
+                    ['all', 'Tous', products.length],
+                    ['visible', 'Visibles', products.length - stats.hidden],
+                    ['hidden', 'Masqués', stats.hidden],
+                  ] as const
+                ).map(([value, label, count]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setVisibilityFilter(value)}
+                    aria-pressed={visibilityFilter === value}
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors ${
+                      visibilityFilter === value
+                        ? 'border-ink bg-ink text-white'
+                        : 'border-line bg-white text-slate-600 hover:border-slate-300 hover:text-ink'
+                    }`}
+                  >
+                    {label}
+                    <span className={`font-mono text-xs ${visibilityFilter === value ? 'text-white/70' : 'text-slate-500'}`}>{count}</span>
+                  </button>
+                ))}
+                <p className="ml-auto hidden text-xs text-slate-500 lg:block">
+                  Un produit masqué n'apparaît plus dans la boutique. Réactivez-le dès son retour en stock.
+                </p>
+              </div>
+
               {loading ? (
                 <div className="divide-y divide-line">
                   {Array.from({ length: 5 }).map((_, i) => (
@@ -648,7 +709,7 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
                     <table className="w-full min-w-[720px]">
                       <thead>
                         <tr className="border-b border-line bg-paper/60 text-left">
-                          {['Produit', 'Catégorie', 'Prix', 'Stock', 'Note'].map((h) => (
+                          {['Produit', 'Catégorie', 'Prix', 'Stock', 'Boutique'].map((h) => (
                             <th key={h} className="eyebrow px-6 py-3.5 text-[10px] font-medium text-slate-500">
                               {h}
                             </th>
@@ -658,10 +719,17 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
                       </thead>
                       <tbody className="divide-y divide-line">
                         {pagination.pageItems.map((product) => (
-                          <tr key={product._id || product.id} className="transition-colors hover:bg-paper/70">
+                          <tr
+                            key={product._id || product.id}
+                            className={`transition-colors hover:bg-paper/70 ${isProductActive(product) ? '' : 'bg-paper/50'}`}
+                          >
                             <td className="px-6 py-3.5">
                               <div className="flex items-center gap-3">
-                                <img src={product.image} alt={product.name} className="h-12 w-12 rounded-lg bg-sand object-cover" />
+                                <img
+                                  src={product.image}
+                                  alt={product.name}
+                                  className={`h-12 w-12 rounded-lg bg-sand object-cover ${isProductActive(product) ? '' : 'opacity-40 grayscale'}`}
+                                />
                                 <div className="min-w-0">
                                   <p className="max-w-[260px] truncate font-medium text-ink">{product.name}</p>
                                   {product.featured && (
@@ -679,11 +747,12 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
                             <td className="px-6 py-3.5">
                               <StockBadge stock={product.stock ?? 0} label={String(product.stock ?? 0)} />
                             </td>
-                            <td className="px-6 py-3.5 text-sm text-slate-600">
-                              <span className="inline-flex items-center gap-1">
-                                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                                {product.rating}
-                              </span>
+                            <td className="px-6 py-3.5">
+                              <VisibilityToggle
+                                product={product}
+                                busy={togglingId === (product._id ?? String(product.id))}
+                                onToggle={() => handleToggleActive(product)}
+                              />
                             </td>
                             <td className="px-6 py-3.5 text-right">
                               <RowActions onEdit={() => handleEdit(product)} onDelete={() => handleDelete(product._id)} />
@@ -698,7 +767,11 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
                   <ul className="divide-y divide-line md:hidden">
                     {pagination.pageItems.map((product) => (
                       <li key={product._id || product.id} className="flex items-center gap-3 px-4 py-3.5">
-                        <img src={product.image} alt={product.name} className="h-14 w-14 shrink-0 rounded-lg bg-sand object-cover" />
+                        <img
+                          src={product.image}
+                          alt={product.name}
+                          className={`h-14 w-14 shrink-0 rounded-lg bg-sand object-cover ${isProductActive(product) ? '' : 'opacity-40 grayscale'}`}
+                        />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-semibold text-ink">{product.name}</p>
                           <p className="mt-0.5 truncate text-xs text-slate-500">
@@ -708,6 +781,13 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
                           <div className="mt-1.5 flex flex-wrap items-center gap-2">
                             <span className="text-sm font-semibold text-ink tabular-nums">{product.price.toLocaleString()} FCFA</span>
                             <StockBadge stock={product.stock ?? 0} label={`Stock ${product.stock ?? 0}`} />
+                          </div>
+                          <div className="mt-2">
+                            <VisibilityToggle
+                              product={product}
+                              busy={togglingId === (product._id ?? String(product.id))}
+                              onToggle={() => handleToggleActive(product)}
+                            />
                           </div>
                         </div>
                         <RowActions onEdit={() => handleEdit(product)} onDelete={() => handleDelete(product._id)} vertical />
@@ -811,6 +891,18 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
                       <span className="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
                     </span>
                   </label>
+
+                  <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-line bg-paper px-4 py-3.5 transition-colors hover:border-slate-300">
+                    <div>
+                      <span className="text-sm font-semibold text-ink">Visible dans la boutique</span>
+                      <p className="text-xs text-slate-500">Désactivez si le produit n'est plus disponible : il sera masqué sans être supprimé</p>
+                    </div>
+                    <span className="relative inline-flex shrink-0 items-center">
+                      <input name="active" type="checkbox" checked={formData.active} onChange={handleChange} className="peer sr-only" />
+                      <span className="h-6 w-11 rounded-full bg-slate-300 transition-colors peer-checked:bg-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-brand peer-focus-visible:ring-offset-2" />
+                      <span className="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+                    </span>
+                  </label>
                 </FormSection>
 
                 <FormSection index="03" title="Photos du produit *" icon={<ImageIcon className="h-4 w-4" />}>
@@ -887,6 +979,35 @@ function StockBadge({ stock, label }: { stock: number; label: string }) {
         ? 'bg-amber-50 text-amber-700 ring-amber-200'
         : 'bg-emerald-50 text-emerald-700 ring-emerald-200';
   return <span className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium ring-1 ring-inset ${tone}`}>{label}</span>;
+}
+
+type VisibilityFilter = 'all' | 'visible' | 'hidden';
+
+/** Produit visible dans la boutique (les anciens produits sans le champ restent visibles). */
+const isProductActive = (product: Product) => product.active !== false;
+
+function VisibilityToggle({ product, busy, onToggle }: { product: Product; busy: boolean; onToggle: () => void }) {
+  const active = isProductActive(product);
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={active}
+      aria-label={`${product.name} : ${active ? 'visible dans la boutique' : 'masqué de la boutique'}`}
+      title={active ? 'Cliquer pour masquer de la boutique' : 'Cliquer pour réafficher dans la boutique'}
+      onClick={onToggle}
+      disabled={busy}
+      className="group inline-flex items-center gap-2.5 rounded-full py-1 pr-1 text-sm font-medium disabled:cursor-wait disabled:opacity-60"
+    >
+      <span className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${active ? 'bg-emerald-600' : 'bg-slate-400'}`}>
+        <span className={`absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${active ? 'translate-x-5' : ''}`} />
+      </span>
+      <span className={`inline-flex items-center gap-1 whitespace-nowrap ${active ? 'text-emerald-700' : 'text-slate-500'}`}>
+        {active ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+        {active ? 'Visible' : 'Masqué'}
+      </span>
+    </button>
+  );
 }
 
 function RowActions({ onEdit, onDelete, vertical = false }: { onEdit: () => void; onDelete: () => void; vertical?: boolean }) {

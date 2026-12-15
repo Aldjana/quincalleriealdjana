@@ -6,29 +6,39 @@ import { requireAdmin } from '../auth/adminAuth.js';
 
 const router = Router();
 
+// Les produits désactivés (active: false) sont masqués de la boutique.
+// Les anciens produits sans le champ `active` restent visibles.
+const isActive = (product: { active?: boolean } | null | undefined) => !!product && product.active !== false;
+
+async function listProducts() {
+  return isUsingFileStore() ? fileStore.getAll() : Product.find().sort({ createdAt: -1 }).lean();
+}
+
 router.get('/', async (_req, res) => {
   try {
-    if (isUsingFileStore()) {
-      return res.json(await fileStore.getAll());
-    }
-    const products = await Product.find().sort({ createdAt: -1 });
-    res.json(products);
+    res.json((await listProducts()).filter(isActive));
   } catch (error) {
     console.error('Erreur GET /api/products', error);
     res.status(500).json({ error: 'Impossible de récupérer les produits.' });
   }
 });
 
+// Catalogue complet pour l'admin, produits désactivés compris
+router.get('/admin/all', requireAdmin, async (_req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store').json(await listProducts());
+  } catch (error) {
+    console.error('Erreur GET /api/products/admin/all', error);
+    res.status(500).json({ error: 'Impossible de récupérer les produits.' });
+  }
+});
+
 router.get('/:id', async (req, res) => {
   try {
-    if (isUsingFileStore()) {
-      const product = await fileStore.getById(req.params.id);
-      if (!product) return res.status(404).json({ error: 'Produit introuvable.' });
-      return res.json(product);
-    }
-
-    const product = await Product.findById(req.params.id);
-    if (!product) {
+    const product = isUsingFileStore()
+      ? await fileStore.getById(req.params.id)
+      : await Product.findById(req.params.id).lean();
+    if (!isActive(product)) {
       return res.status(404).json({ error: 'Produit introuvable.' });
     }
     res.json(product);
@@ -52,7 +62,7 @@ function normalizeProductImages(body: { image?: string; images?: string[] }) {
 
 router.post('/', requireAdmin, async (req, res) => {
   try {
-    const { name, category, price, stock, rating, description, featured } = req.body;
+    const { name, category, price, stock, rating, description, featured, active } = req.body;
     if (!name?.trim() || !category?.trim() || price == null || Number.isNaN(price)) {
       return res.status(400).json({ error: 'name, category et price sont obligatoires.' });
     }
@@ -69,6 +79,7 @@ router.post('/', requireAdmin, async (req, res) => {
       images,
       description: description || '',
       featured: featured ?? false,
+      active: active !== false,
     };
 
     if (isUsingFileStore()) {
