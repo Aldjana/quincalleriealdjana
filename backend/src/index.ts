@@ -18,9 +18,26 @@ const PORT = process.env.PORT ?? 4000;
 const MONGO_URI =
   process.env.MONGO_URI ?? 'mongodb://127.0.0.1:27017/ma-boutique';
 
-app.use(cors());
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+// CORS : liste des sites autorisés via CORS_ORIGINS (séparés par des virgules).
+// Sans configuration, on garde le comportement d'origine (tous les sites) : les routes
+// d'écriture sont de toute façon protégées par le jeton admin.
+const allowedOrigins = (process.env.CORS_ORIGINS ?? '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+app.use(
+  cors(
+    allowedOrigins.length
+      ? {
+          origin: (origin, cb) => cb(null, !origin || allowedOrigins.includes(origin)),
+        }
+      : undefined
+  )
+);
+// Les images passent par /api/upload (multer) : le JSON n'a besoin que de quelques Ko
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+app.set('trust proxy', 1);
 
 // Servir les fichiers statiques (images)
 app.use('/images', express.static(path.join(__dirname, '../public/images')));

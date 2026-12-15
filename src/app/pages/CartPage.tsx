@@ -1,17 +1,22 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ShoppingCart, Plus, Minus, X, ArrowRight, CreditCard, Loader2 } from 'lucide-react';
+import { ShoppingBag, Plus, Minus, Trash2, ArrowLeft, ArrowRight, CreditCard, Check } from 'lucide-react';
 import emailjs from '@emailjs/browser';
 import { EMAILJS_CONFIG } from '../../config/emailjs';
 import { metaPixelEvents } from '../../config/metaPixel';
 import { useCart } from '../context/CartContext';
+import { OrderModal } from '../components/ui/OrderModal';
+import { Price, Toast } from '../components/ui/primitives';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 export const CartPage = () => {
+  usePageTitle('Mon panier');
   const navigate = useNavigate();
   const { cart, removeFromCart, updateQuantity, clearCart, getTotalPrice } = useCart();
   const [showOrderForm, setShowOrderForm] = useState(false);
   const [showNotification, setShowNotification] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [orderError, setOrderError] = useState('');
   const [formData, setFormData] = useState({
     customerName: '',
     customerPhone: '',
@@ -24,6 +29,7 @@ export const CartPage = () => {
       customerPhone: '',
       customerAddress: ''
     });
+    setOrderError('');
     setShowOrderForm(true);
     
     // Tracker InitiateCheckout
@@ -34,6 +40,7 @@ export const CartPage = () => {
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
+    setOrderError('');
     
     try {
       // Générer un ID de commande unique pour la déduplication
@@ -92,7 +99,7 @@ export const CartPage = () => {
         console.error('Détails de l\'erreur EmailJS:', JSON.stringify(error, null, 2));
       }
       
-      alert(`Erreur lors de l\'envoi de la commande: ${error instanceof Error ? error.message : 'Erreur inconnue'}. Veuillez réessayer.`);
+      setOrderError(`Erreur lors de l'envoi de la commande: ${error instanceof Error ? error.message : 'Erreur inconnue'}. Veuillez réessayer.`);
     } finally {
       setIsSubmitting(false);
     }
@@ -105,221 +112,188 @@ export const CartPage = () => {
     });
   };
 
+  const totalItems = cart.reduce((total, item) => total + item.quantity, 0);
+
   return (
-    <div className="w-full min-w-0 flex-1 pb-12 sm:pb-16">
-      <div className="mx-auto max-w-7xl px-3 py-6 sm:px-4 sm:py-8 lg:px-6">
-        <h1 className="text-2xl sm:text-3xl text-[#0a2463] mb-6 sm:mb-8">Mon panier</h1>
+    <div className={`w-full min-w-0 flex-1 ${cart.length > 0 ? 'pb-32 lg:pb-24' : 'pb-16'}`}>
+      <div className="mx-auto max-w-7xl px-4 pt-10 sm:px-6 sm:pt-14">
+        <p className="eyebrow flex items-center gap-3 text-slate-500">
+          <span className="h-px w-8 bg-brand" />
+          Votre sélection
+        </p>
+        <div className="mt-4 flex items-end justify-between gap-4 border-b border-line pb-6 sm:pb-8">
+          <h1 className="display text-[2.4rem] text-ink sm:text-[3.4rem]">Mon panier</h1>
+          {cart.length > 0 && (
+            <p className="pb-1 font-mono text-xs tracking-wide text-slate-500 uppercase sm:text-sm">
+              <span className="text-ink">{totalItems}</span> article{totalItems > 1 ? 's' : ''}
+            </p>
+          )}
+        </div>
 
         {cart.length === 0 ? (
-          <div className="text-center py-12 sm:py-16">
-            <ShoppingCart className="w-16 h-16 sm:w-24 sm:h-24 text-gray-300 mx-auto mb-4" />
-            <h2 className="text-xl sm:text-2xl text-gray-600 mb-4">Votre panier est vide</h2>
-            <button onClick={() => navigate('/products')} className="px-6 sm:px-8 py-2 sm:py-3 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm sm:text-base">
+          <div className="flex animate-rise flex-col items-center px-4 py-20 text-center sm:py-28">
+            <div className="relative">
+              <span className="flex h-24 w-24 items-center justify-center rounded-full bg-sand">
+                <ShoppingBag className="h-10 w-10 text-slate-400" strokeWidth={1.5} />
+              </span>
+              <span className="absolute -right-1 -bottom-1 flex h-9 w-9 items-center justify-center rounded-full border-4 border-paper bg-ink font-mono text-xs text-white">
+                0
+              </span>
+            </div>
+            <h2 className="wide mt-6 text-2xl font-bold text-ink">Votre panier est vide</h2>
+            <p className="mt-2 max-w-sm text-[15px] text-slate-500">Parcourez notre catalogue et ajoutez les outils dont vous avez besoin.</p>
+            <button type="button" onClick={() => navigate('/products')} className="btn btn-primary btn-lg group mt-8">
               Continuer mes achats
+              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
             </button>
           </div>
         ) : (
-          <div className="grid lg:grid-cols-3 gap-6 sm:gap-8">
-            <div className="lg:col-span-2">
-              <div className="space-y-3 sm:space-y-4">
-                {cart.map((item) => {
-                  const itemId = item._id || item.id;
-                  return (
-                    <div key={itemId} className="bg-white border rounded-lg p-3 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4">
-                      <div className="w-16 h-16 sm:w-24 sm:h-24 bg-gray-100 rounded-lg p-2 flex-shrink-0">
-                        <img
-                          src={item.image}
-                          alt={item.name}
-                          className="w-full h-full object-contain"
-                        />
-                      </div>
+          <div className="grid gap-10 pt-2 lg:grid-cols-12 lg:gap-12">
+            <ul className="divide-y divide-line lg:col-span-8">
+              {cart.map((item) => {
+                const itemId = item._id || item.id;
+                return (
+                  <li key={itemId} className="flex animate-rise gap-4 py-5 sm:gap-6 sm:py-6">
+                    <button
+                      type="button"
+                      onClick={() => itemId !== undefined && navigate(`/product/${itemId}`)}
+                      className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-sand sm:h-32 sm:w-32"
+                      aria-label={`Voir ${item.name}`}
+                    >
+                      <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
+                    </button>
 
-                      <div className="flex-1 w-full">
-                        <h3 className="text-base sm:text-lg text-gray-800 mb-1">{item.name}</h3>
-                        <p className="text-xs sm:text-sm text-gray-600 mb-2">{item.category}</p>
-                        <p className="text-base sm:text-lg font-bold text-orange-500">{item.price.toLocaleString()} FCFA</p>
-                      </div>
-
-                      <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-start">
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => itemId !== undefined && updateQuantity(itemId, item.quantity - 1)}
-                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gray-200 transition-colors hover:bg-gray-300 sm:h-10 sm:w-10"
-                          >
-                            <Minus className="w-3 h-3 sm:w-4 sm:h-4" />
-                          </button>
-                          <span className="w-6 sm:w-8 text-center font-semibold text-sm sm:text-base">{item.quantity}</span>
-                          <button
-                            type="button"
-                            onClick={() => itemId !== undefined && updateQuantity(itemId, item.quantity + 1)}
-                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gray-200 transition-colors hover:bg-gray-300 sm:h-10 sm:w-10"
-                          >
-                            <Plus className="w-3 h-3 sm:w-4 sm:h-4" />
-                          </button>
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="eyebrow text-[10px] text-brand-deep">{item.category}</p>
+                          <h3 className="mt-1.5 line-clamp-2 text-[15px] leading-snug font-semibold text-ink sm:text-lg">{item.name}</h3>
+                          <p className="mt-1 text-sm text-slate-500">
+                            <Price value={item.price} /> <span className="text-slate-400">/ unité</span>
+                          </p>
                         </div>
-                      </div>
-
-                      <div className="text-right w-full sm:w-auto flex justify-between sm:flex-col items-center sm:items-end gap-2 sm:gap-0">
-                        <p className="text-base sm:text-lg font-bold text-gray-800">
-                          {(item.price * item.quantity).toLocaleString()} FCFA
-                        </p>
                         <button
                           type="button"
                           onClick={() => itemId !== undefined && removeFromCart(itemId)}
                           aria-label="Retirer du panier"
-                          className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-red-500 transition-colors hover:bg-red-50 hover:text-red-700"
+                          className="-mt-1 -mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
                         >
-                          <X className="w-4 h-4 sm:w-5 sm:h-5" />
+                          <Trash2 className="h-[18px] w-[18px]" />
                         </button>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
 
-            <div className="lg:col-span-1">
-              <div className="bg-gray-50 rounded-lg p-4 sm:p-6">
-                <h3 className="text-lg sm:text-xl font-bold text-[#0a2463] mb-3 sm:mb-4">Récapitulatif</h3>
-                
-                <div className="space-y-2 sm:space-y-3 mb-3 sm:mb-4">
-                  <div key="subtotal" className="flex justify-between">
-                    <span className="text-gray-600 text-sm sm:text-base">Sous-total</span>
-                    <span className="font-semibold text-sm sm:text-base">{getTotalPrice().toLocaleString()} FCFA</span>
-                  </div>
-                  <div key="delivery" className="flex justify-between">
-                    <span className="text-gray-600 text-sm sm:text-base">Livraison</span>
-                    <span className="font-semibold text-sm sm:text-base">Gratuite</span>
-                  </div>
-                  <div key="tax" className="flex justify-between">
-                    <span className="text-gray-600 text-sm sm:text-base">TVA</span>
-                    <span className="font-semibold text-sm sm:text-base">0 FCFA</span>
-                  </div>
-                  <div key="total" className="border-t pt-2 sm:pt-3">
+                      <div className="mt-auto flex items-end justify-between gap-3 pt-4">
+                        <div className="flex items-center rounded-full border border-line bg-white p-1">
+                          <button
+                            type="button"
+                            onClick={() => itemId !== undefined && updateQuantity(itemId, item.quantity - 1)}
+                            aria-label="Diminuer la quantité"
+                            className="flex h-9 w-9 items-center justify-center rounded-full text-ink transition-colors hover:bg-sand"
+                          >
+                            <Minus className="h-4 w-4" />
+                          </button>
+                          <span className="w-8 text-center font-mono text-sm font-medium text-ink tabular-nums" aria-live="polite">
+                            {item.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => itemId !== undefined && updateQuantity(itemId, item.quantity + 1)}
+                            aria-label="Augmenter la quantité"
+                            className="flex h-9 w-9 items-center justify-center rounded-full text-ink transition-colors hover:bg-sand"
+                          >
+                            <Plus className="h-4 w-4" />
+                          </button>
+                        </div>
+                        <Price value={item.price * item.quantity} className="wide text-base font-bold text-ink sm:text-lg" currencyClassName="text-slate-500" />
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <aside className="lg:col-span-4">
+              <div className="overflow-hidden rounded-2xl bg-ink text-white lg:sticky lg:top-28">
+                <div className="p-6 sm:p-7">
+                  <h3 className="eyebrow text-white/50">Récapitulatif</h3>
+
+                  <dl className="mt-6 space-y-3.5 text-sm">
                     <div className="flex justify-between">
-                      <span className="text-base sm:text-lg font-bold text-[#0a2463]">Total</span>
-                      <span className="text-base sm:text-lg font-bold text-orange-500">{getTotalPrice().toLocaleString()} FCFA</span>
+                      <dt className="text-white/60">Sous-total</dt>
+                      <dd className="font-medium"><Price value={getTotalPrice()} /></dd>
                     </div>
+                    <div className="flex justify-between">
+                      <dt className="text-white/60">TVA</dt>
+                      <dd className="font-medium"><Price value={0} /></dd>
+                    </div>
+                  </dl>
+
+                  <div className="mt-6 flex items-end justify-between border-t border-white/10 pt-6">
+                    <span className="text-base font-semibold">Total</span>
+                    <Price value={getTotalPrice()} className="display text-[2rem] text-brand-light" currencyClassName="text-white/60" />
+                  </div>
+
+                  <div className="mt-7 space-y-2.5">
+                    <button type="button" onClick={handleOrderClick} className="btn btn-primary btn-lg w-full">
+                      <CreditCard className="h-5 w-5" />
+                      <span>Commander</span>
+                    </button>
+                    <button type="button" onClick={() => navigate('/products')} className="btn btn-ghost-dark btn-lg w-full">
+                      <ArrowLeft className="h-4 w-4" />
+                      <span>Continuer mes achats</span>
+                    </button>
                   </div>
                 </div>
-
-                <div className="space-y-2 sm:space-y-3">
-                  <button onClick={handleOrderClick} className="w-full px-4 sm:px-6 py-2 sm:py-3 bg-gradient-to-r from-green-500 to-green-600 text-white rounded-lg hover:from-green-600 hover:to-green-700 flex items-center justify-center gap-2 text-sm sm:text-base">
-                    <CreditCard className="w-4 h-4 sm:w-5 sm:h-5" />
-                    <span>Commander</span>
-                  </button>
-                  <button onClick={() => navigate('/products')} className="w-full px-4 sm:px-6 py-2 sm:py-3 border border-orange-500 text-orange-500 rounded-lg hover:bg-orange-50 flex items-center justify-center gap-2 text-sm sm:text-base">
-                    <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 rotate-180" />
-                    <span>Continuer mes achats</span>
-                  </button>
-                </div>
               </div>
-            </div>
+            </aside>
           </div>
         )}
       </div>
 
-      {/* Formulaire de commande */}
-        {showOrderForm && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
-          <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-4 sm:max-h-[90vh] sm:rounded-2xl sm:p-6">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-lg sm:text-xl font-bold text-gray-800">Commander votre panier</h2>
-              <button
-                onClick={() => setShowOrderForm(false)}
-                className="text-gray-500 hover:text-gray-700 p-1"
-              >
-                <X className="w-5 h-5 sm:w-6 sm:h-6" />
-              </button>
+      {/* Barre de commande collante — mobile */}
+      {cart.length > 0 && !showOrderForm && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-12px_30px_-18px_rgb(18_24_38/0.4)] backdrop-blur-xl lg:hidden">
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0 leading-tight">
+              <p className="eyebrow text-[10px] text-slate-500">Total</p>
+              <Price value={getTotalPrice()} className="wide text-lg font-bold text-ink" currencyClassName="text-slate-500" />
             </div>
-
-            <form onSubmit={handleSubmitOrder} className="space-y-3 sm:space-y-4">
-              <div>
-                <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Nom complet</label>
-                <input
-                  type="text"
-                  name="customerName"
-                  value={formData.customerName}
-                  onChange={handleInputChange}
-                  required
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-orange-500 text-sm sm:text-base"
-                  placeholder="Votre nom"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Téléphone</label>
-                <input
-                  type="tel"
-                  name="customerPhone"
-                  value={formData.customerPhone}
-                  onChange={handleInputChange}
-                  required
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-orange-500 text-sm sm:text-base"
-                  placeholder="Votre numéro"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Adresse</label>
-                <input
-                  type="text"
-                  name="customerAddress"
-                  value={formData.customerAddress}
-                  onChange={handleInputChange}
-                  required
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-orange-500 text-sm sm:text-base"
-                  placeholder="Votre adresse"
-                />
-              </div>
-
-              <div className="bg-gray-50 p-3 rounded-lg">
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-gray-600">Total à payer:</span>
-                  <span className="text-lg font-bold text-orange-500">{getTotalPrice().toLocaleString()} FCFA</span>
-                </div>
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full sm:flex-1 px-4 py-2 sm:py-3 bg-gradient-to-r from-green-500 to-green-600 text-white rounded-lg hover:from-green-600 hover:to-green-700 text-sm sm:text-base font-semibold disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" />
-                      <span>Envoi en cours...</span>
-                    </>
-                  ) : (
-                    <>
-                      <CreditCard className="w-4 h-4 sm:w-5 sm:h-5" />
-                      <span>Confirmer la commande</span>
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowOrderForm(false)}
-                  disabled={isSubmitting}
-                  className="w-full sm:flex-1 px-4 py-2 sm:py-3 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-sm sm:text-base font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  Annuler
-                </button>
-              </div>
-            </form>
+            <button type="button" onClick={handleOrderClick} className="btn btn-primary h-12 shrink-0 px-6">
+              <CreditCard className="h-5 w-5" />
+              Commander
+            </button>
           </div>
         </div>
       )}
 
-      {/* Notification */}
-      {showNotification && (
-        <div className="fixed left-3 right-3 top-20 z-50 flex items-center gap-2 rounded-lg bg-green-500 px-4 py-3 text-white shadow-lg sm:left-auto sm:right-4 sm:max-w-md">
-          <div className="w-2 h-2 bg-white rounded-full animate-pulse"></div>
-          <span className="font-semibold text-sm sm:text-base">Commande envoyée!</span>
-        </div>
+      {/* Formulaire de commande */}
+      {showOrderForm && (
+        <OrderModal
+          title="Commander votre panier"
+          summary={
+            <div className="flex items-center justify-between rounded-xl bg-ink px-4 py-3.5 text-white">
+              <span className="text-sm text-white/70">
+                Total à payer:
+                <span className="ml-1.5 font-mono text-[11px] text-white/45">
+                  ({totalItems} article{totalItems > 1 ? 's' : ''})
+                </span>
+              </span>
+              <Price value={getTotalPrice()} className="wide text-lg font-bold text-brand-light" currencyClassName="text-white/60" />
+            </div>
+          }
+          values={formData}
+          onChange={handleInputChange}
+          onSubmit={handleSubmitOrder}
+          onClose={() => setShowOrderForm(false)}
+          isSubmitting={isSubmitting}
+          submitLabel="Confirmer la commande"
+          submitIcon={<CreditCard className="h-[18px] w-[18px]" />}
+          error={orderError}
+        />
       )}
+
+      {/* Notification */}
+      {showNotification && <Toast icon={<Check className="h-5 w-5" strokeWidth={2.5} />} title="Commande envoyée!" />}
     </div>
   );
 };

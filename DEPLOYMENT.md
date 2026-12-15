@@ -24,3 +24,20 @@
 1. **Récupérez l'URL du backend** depuis Render (ex: `https://ma-boutique-backend.onrender.com`)
 2. **Mettez à jour la variable** `VITE_API_URL` dans Vercel avec cette URL
 3. **Redéployez le frontend** sur Vercel
+
+## 🔐 Sécurité de l'API (à configurer sur Render)
+
+Depuis la mise à jour de sécurité, l'API **refuse toute création, modification, suppression de produit
+et tout envoi d'image sans être connecté à l'admin**. Il n'y a plus d'identifiants par défaut dans le code.
+
+Variables d'environnement du backend (Render → *Environment*) :
+
+| Variable | Obligatoire | Rôle |
+|---|---|---|
+| `ADMIN_EMAIL` | ✅ | Email de connexion à `/admin` |
+| `ADMIN_PASSWORD` | ✅ | Mot de passe admin (long et unique) |
+| `ADMIN_TOKEN_SECRET` | recommandé | Chaîne aléatoire longue pour signer les sessions (sinon dérivée des identifiants) |
+| `CORS_ORIGINS` | facultatif | Sites autorisés à appeler l'API, séparés par des virgules (ex. `https://quincailleriealdjana.vercel.app`) |
+
+⚠️ Sans `ADMIN_EMAIL` / `ADMIN_PASSWORD`, la connexion admin est désactivée (message « accès administrateur non configuré »).
+Les sessions admin durent 7 jours ; changer le mot de passe déconnecte toutes les sessions.

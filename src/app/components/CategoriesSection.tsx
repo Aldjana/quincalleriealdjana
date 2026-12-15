@@ -1,66 +1,102 @@
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Wrench, Hammer, PackageSearch, TrendingUp, ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
+import { type Product } from '../../config/api';
+import { getCategories } from '../../utils/categories';
 
-export const CategoriesSection = () => {
+// Nombre maximum de catégories affichées sur l'accueil (les autres restent accessibles via « Tout voir »)
+const MAX_HOME_CATEGORIES = 9;
+
+// Couleurs des vignettes sans photo (initiale de la catégorie)
+const TINTS = [
+  'bg-brand-tint text-brand',
+  'bg-amber-100 text-amber-800',
+  'bg-emerald-100 text-emerald-800',
+  'bg-violet-100 text-violet-800',
+  'bg-sky-100 text-sky-800',
+  'bg-rose-100 text-rose-800',
+];
+
+const ITEM = 'group flex w-[104px] shrink-0 snap-start flex-col items-center text-center sm:w-36 lg:w-44';
+
+interface CategoriesSectionProps {
+  products?: Product[];
+  /** Produits encore en cours de chargement : affiche des emplacements vides */
+  isLoading?: boolean;
+}
+
+export const CategoriesSection = ({ products = [], isLoading = false }: CategoriesSectionProps) => {
   const navigate = useNavigate();
+  const [brokenImages, setBrokenImages] = useState<Set<string>>(() => new Set());
+
+  // Catégories réelles saisies par l'admin, avec la photo d'un de leurs produits et leur nombre de produits
+  const categories = useMemo(() => getCategories(products), [products]);
+  const shown = categories.slice(0, MAX_HOME_CATEGORIES);
+
+  if (categories.length === 0 && !isLoading) return null;
+
   return (
-    <section className="bg-gradient-to-br from-white via-orange-50 to-white py-10 sm:py-16 lg:py-20">
-      <div className="mx-auto max-w-7xl px-3 sm:px-4 lg:px-6">
-        <div className="text-center mb-8 sm:mb-12 lg:mb-16">
-          <div className="inline-flex items-center gap-2 sm:gap-3 px-4 sm:px-6 py-2 sm:py-3 bg-gradient-to-r from-orange-100 to-orange-200 rounded-full mb-4 sm:mb-6">
-            <TrendingUp className="w-4 h-4 sm:w-6 sm:h-6 text-orange-600" />
-            <span className="text-center text-[11px] font-bold leading-tight text-orange-800 sm:text-sm md:text-base">
-              CATÉGORIES POPULAIRES
-            </span>
-          </div>
-          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-[#0f172a] mb-4 sm:mb-6">Découvrez nos catégories</h2>
-          <p className="text-gray-600 text-sm sm:text-base lg:text-lg max-w-2xl sm:max-w-3xl mx-auto">Explorez notre large gamme de produits professionnels pour tous vos projets de construction et rénovation</p>
+    <section className="bg-white py-14 sm:py-20">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <div className="flex flex-col items-center text-center">
+          <span className="rounded-full bg-brand-tint px-4 py-1.5 text-xs font-bold tracking-wide text-brand uppercase">Catégories populaires</span>
+          <h2 className="display mt-4 text-[2rem] text-ink sm:text-[2.6rem]">Découvrez nos catégories</h2>
+          <p className="mt-3 max-w-2xl text-[15px] text-slate-500 sm:text-base">
+            Explorez notre large gamme de produits professionnels pour tous vos projets de construction et rénovation
+          </p>
         </div>
-        
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 gap-4 sm:gap-6 lg:gap-8">
-          <div className="flex flex-col items-center cursor-pointer group" onClick={() => navigate('/products')}>
-            <div className="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 bg-gradient-to-br from-orange-400 via-orange-500 to-orange-600 rounded-xl sm:rounded-2xl flex items-center justify-center shadow-lg sm:shadow-xl mb-3 sm:mb-4 transition-all duration-300 group-hover:shadow-2xl group-hover:scale-105">
-              <Hammer className="w-8 h-8 sm:w-10 sm:h-10 lg:w-12 lg:h-12 text-white" />
-            </div>
-            <span className="line-clamp-2 text-center text-[11px] font-bold leading-tight text-gray-800 sm:text-sm md:text-base lg:text-lg">
-              Perceuse
+
+        <div className="no-scrollbar -mx-4 mt-10 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:mt-12 sm:flex-wrap sm:justify-center sm:gap-x-6 sm:gap-y-10 sm:overflow-visible sm:px-0 lg:gap-x-8">
+          {categories.length === 0 &&
+            Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className={ITEM} aria-hidden="true">
+                <span className="skeleton aspect-square w-full rounded-full" />
+                <span className="skeleton mt-4 h-4 w-3/4 rounded" />
+                <span className="skeleton mt-2 h-3 w-1/2 rounded" />
+              </div>
+            ))}
+          {shown.map(({ name, count, image }, i) => (
+            <button
+              key={name}
+              type="button"
+              onClick={() => navigate(`/products?categorie=${encodeURIComponent(name)}`)}
+              aria-label={`Voir les produits : ${name}`}
+              className={ITEM}
+            >
+              <span
+                className={`relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-full ${TINTS[i % TINTS.length]} ring-4 ring-white shadow-[0_14px_30px_-16px_rgb(18_24_38/0.45)] transition-all duration-300 group-hover:-translate-y-1 group-hover:ring-brand/40 group-hover:shadow-[0_22px_40px_-18px_rgb(39_73_111/0.6)]`}
+              >
+                {image && !brokenImages.has(image) ? (
+                  <img
+                    src={image}
+                    alt=""
+                    loading="lazy"
+                    onError={() => setBrokenImages((prev) => new Set(prev).add(image))}
+                    className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-110" />
+                ) : (
+                  <span aria-hidden="true" className="display text-[2.6rem] transition-transform duration-300 group-hover:scale-110 sm:text-[3.6rem]">
+                    {name.charAt(0).toUpperCase()}
+                  </span>
+                )}
+              </span>
+              <span className="mt-3 text-[15px] leading-tight font-bold text-ink transition-colors group-hover:text-brand sm:mt-4 sm:text-lg">{name}</span>
+              <span className="mt-0.5 text-xs text-slate-500 sm:text-sm">
+                {count} produit{count > 1 ? 's' : ''}
+              </span>
+            </button>
+          ))}
+
+          <button type="button" onClick={() => navigate('/products')} className={ITEM}>
+            <span className="flex aspect-square w-full flex-col items-center justify-center gap-1 rounded-full bg-brand text-white ring-4 ring-white shadow-[0_14px_30px_-16px_rgb(39_73_111/0.7)] transition-all duration-300 group-hover:-translate-y-1">
+              <span className="display text-[2rem] leading-none sm:text-[3rem]">{products.length}</span>
+              <span className="text-[11px] font-semibold text-white sm:text-sm">produit{products.length > 1 ? 's' : ''}</span>
             </span>
-            <span className="text-xs sm:text-sm text-gray-500 text-center mt-1">+150 modèles</span>
-          </div>
-          
-          <div className="flex flex-col items-center cursor-pointer group" onClick={() => navigate('/products')}>
-            <div className="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 bg-gradient-to-br from-blue-400 via-blue-500 to-blue-600 rounded-xl sm:rounded-2xl flex items-center justify-center shadow-lg sm:shadow-xl mb-3 sm:mb-4 transition-all duration-300 group-hover:shadow-2xl group-hover:scale-105">
-              <Hammer className="w-8 h-8 sm:w-10 sm:h-10 lg:w-12 lg:h-12 text-white" />
-            </div>
-            <span className="line-clamp-2 text-center text-[11px] font-bold leading-tight text-gray-800 sm:text-sm md:text-base lg:text-lg">Marteau</span>
-            <span className="text-xs sm:text-sm text-gray-500 text-center mt-1">+80 modèles</span>
-          </div>
-          
-          <div className="flex flex-col items-center cursor-pointer group" onClick={() => navigate('/products')}>
-            <div className="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 bg-gradient-to-br from-green-400 via-green-500 to-green-600 rounded-xl sm:rounded-2xl flex items-center justify-center shadow-lg sm:shadow-xl mb-3 sm:mb-4 transition-all duration-300 group-hover:shadow-2xl group-hover:scale-105">
-              <PackageSearch className="w-8 h-8 sm:w-10 sm:h-10 lg:w-12 lg:h-12 text-white" />
-            </div>
-            <span className="line-clamp-2 text-center text-[11px] font-bold leading-tight text-gray-800 sm:text-sm md:text-base lg:text-lg">Scie</span>
-            <span className="text-xs sm:text-sm text-gray-500 text-center mt-1">+120 modèles</span>
-          </div>
-          
-          <div className="flex flex-col items-center cursor-pointer group" onClick={() => navigate('/products')}>
-            <div className="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 bg-gradient-to-br from-indigo-400 via-indigo-500 to-indigo-600 rounded-xl sm:rounded-2xl flex items-center justify-center shadow-lg sm:shadow-xl mb-3 sm:mb-4 transition-all duration-300 group-hover:shadow-2xl group-hover:scale-105">
-              <Wrench className="w-8 h-8 sm:w-10 sm:h-10 lg:w-12 lg:h-12 text-white" />
-            </div>
-            <span className="line-clamp-2 text-center text-[11px] font-bold leading-tight text-gray-800 sm:text-sm md:text-base lg:text-lg">Outils</span>
-            <span className="text-xs sm:text-sm text-gray-500 text-center mt-1">+500 produits</span>
-          </div>
-        </div>
-        
-        <div className="text-center mt-8 sm:mt-10 lg:mt-12">
-          <button
-            type="button"
-            onClick={() => navigate('/products')}
-            className="mx-auto flex min-h-12 w-full max-w-md items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 px-6 py-3 text-sm font-bold text-white shadow-xl transition-all duration-300 hover:from-orange-600 hover:to-orange-700 hover:shadow-2xl sm:w-auto sm:px-8 sm:py-4 sm:text-base lg:text-lg"
-          >
-            <span>Voir toutes les catégories</span>
-            <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5" />
+            <span className="mt-3 inline-flex items-center gap-1 text-[15px] font-bold text-brand sm:mt-4 sm:text-lg">
+              Tout voir <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+            </span>
+            <span className="mt-0.5 text-xs text-slate-500 sm:text-sm">
+              {categories.length} catégorie{categories.length > 1 ? 's' : ''}
+            </span>
           </button>
         </div>
       </div>

@@ -14,9 +14,11 @@ import {
   TrendingUp,
   Menu,
   X,
-  Wrench,
   ExternalLink,
   RefreshCw,
+  ImageIcon,
+  Boxes,
+  CheckCircle2,
 } from 'lucide-react';
 import {
   PieChart,
@@ -35,6 +37,12 @@ import {
 import { Link } from 'react-router-dom';
 import { productsAPI, type Product } from '../../config/api';
 import { LocalImagePicker } from '../components/LocalImagePicker';
+import { BrandMark } from '../components/ui/BrandMark';
+import { Pagination, usePagination } from '../components/ui/Pagination';
+import { getCategories } from '../../utils/categories';
+import { usePageTitle } from '../hooks/usePageTitle';
+
+const ADMIN_PER_PAGE = 10;
 
 interface AdminDashboardProps {
   onLogout: () => void;
@@ -42,9 +50,19 @@ interface AdminDashboardProps {
 
 type Tab = 'overview' | 'products' | 'add';
 
-const COLORS = ['#f97316', '#6366f1', '#10b981', '#ec4899', '#0ea5e9', '#eab308'];
+const COLORS = ['#3b6ea8', '#121826', '#8fb3d9', '#94a3b8', '#27496f', '#cbd5e1'];
+
+const tooltipStyle = {
+  background: '#121826',
+  border: 'none',
+  borderRadius: '10px',
+  color: '#fff',
+  fontSize: 12,
+  boxShadow: '0 12px 30px -12px rgb(0 0 0 / 0.4)',
+};
 
 export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
+  usePageTitle('Tableau de bord');
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -244,10 +262,16 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
     );
   }, [products, searchQuery]);
 
+  // Catégories déjà utilisées (suggestions du formulaire)
+  const existingCategories = useMemo(() => getCategories(products), [products]);
+
+  // Pagination de la liste (côté navigateur) — revient à la page 1 à chaque recherche
+  const pagination = usePagination(filteredProducts, ADMIN_PER_PAGE, searchQuery);
+
   const navItems: { id: Tab; label: string; icon: React.ReactNode }[] = [
-    { id: 'overview', label: 'Vue d\'ensemble', icon: <LayoutDashboard className="h-5 w-5" /> },
-    { id: 'products', label: 'Produits', icon: <Package className="h-5 w-5" /> },
-    { id: 'add', label: 'Ajouter', icon: <Plus className="h-5 w-5" /> },
+    { id: 'overview', label: 'Vue d\'ensemble', icon: <LayoutDashboard className="h-4.5 w-4.5" /> },
+    { id: 'products', label: 'Produits', icon: <Package className="h-4.5 w-4.5" /> },
+    { id: 'add', label: 'Ajouter', icon: <Plus className="h-4.5 w-4.5" /> },
   ];
 
   const today = new Date().toLocaleDateString('fr-FR', {
@@ -257,83 +281,98 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
     year: 'numeric',
   });
 
+  const resetForm = () => {
+    setEditingProduct(null);
+    setFormData({
+      name: '',
+      category: '',
+      price: '',
+      stock: '',
+      rating: '4.5',
+      description: '',
+      featured: false,
+    });
+    setSelectedImages([]);
+  };
+
+  const healthyStock = stats.inStock - stats.lowStock;
+  const pct = (n: number) => (stats.total ? (n / stats.total) * 100 : 0);
+  const isErrorMessage = /erreur|veuillez/i.test(message);
+
   return (
-    <div className="flex min-h-screen bg-slate-950 text-slate-100">
+    <div className="flex min-h-dvh bg-paper text-ink">
       {/* Sidebar overlay mobile */}
       {sidebarOpen && (
         <button
           type="button"
           aria-label="Fermer le menu"
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-40 animate-fade bg-ink/60 backdrop-blur-sm lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-slate-800 bg-slate-900 transition-transform duration-300 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-ink text-white transition-transform duration-300 lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex items-center justify-between border-b border-slate-800 px-6 py-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-orange-600 shadow-lg shadow-orange-500/20">
-              <Wrench className="h-5 w-5 text-white" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-orange-400">Admin</p>
-              <p className="text-sm font-bold text-white">Quincaillerie Aldjana</p>
-            </div>
-          </div>
+        <div className="flex items-center justify-between px-6 pt-7 pb-6">
+          <BrandMark tone="dark" size="sm" showTagline={false} />
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 lg:hidden"
+            aria-label="Fermer le menu"
+            className="flex h-10 w-10 items-center justify-center rounded-lg text-white/60 hover:bg-white/10 lg:hidden"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 px-4 py-6">
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setActiveTab(item.id);
-                setSidebarOpen(false);
-              }}
-              className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-all ${
-                activeTab === item.id
-                  ? 'bg-gradient-to-r from-orange-500/20 to-orange-600/10 text-orange-400 shadow-inner'
-                  : 'text-slate-400 hover:bg-slate-800 hover:text-white'
-              }`}
-            >
-              {item.icon}
-              {item.label}
-              {item.id === 'products' && (
-                <span className="ml-auto rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-300">
-                  {products.length}
-                </span>
-              )}
-            </button>
-          ))}
+        <p className="eyebrow px-7 text-[10px] text-white/35">Admin</p>
+        <nav className="mt-3 flex-1 space-y-1 px-4">
+          {navItems.map((item) => {
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(item.id);
+                  setSidebarOpen(false);
+                }}
+                aria-current={active ? 'page' : undefined}
+                className={`relative flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                  active ? 'bg-white/8 text-white' : 'text-white/55 hover:bg-white/4 hover:text-white'
+                }`}
+              >
+                {active && <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-full bg-brand" />}
+                <span className={active ? 'text-brand-light' : ''}>{item.icon}</span>
+                {item.label}
+                {item.id === 'products' && (
+                  <span className="ml-auto rounded-md bg-white/10 px-2 py-0.5 font-mono text-[11px] text-white/70">
+                    {products.length}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </nav>
 
-        <div className="space-y-2 border-t border-slate-800 p-4">
+        <div className="space-y-1 border-t border-white/10 p-4">
           <Link
             to="/"
-            className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-slate-400 transition hover:bg-slate-800 hover:text-white"
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-white/55 transition hover:bg-white/4 hover:text-white"
           >
-            <ExternalLink className="h-5 w-5" />
+            <ExternalLink className="h-4.5 w-4.5" />
             Voir la boutique
           </Link>
           <button
             type="button"
             onClick={onLogout}
-            className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-rose-400 transition hover:bg-rose-500/10"
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-rose-300 transition hover:bg-rose-500/10"
           >
-            <LogOut className="h-5 w-5" />
+            <LogOut className="h-4.5 w-4.5" />
             Déconnexion
           </button>
         </div>
@@ -342,132 +381,128 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
       {/* Main content */}
       <div className="flex min-w-0 flex-1 flex-col lg:pl-72">
         {/* Top bar */}
-        <header className="fixed inset-x-0 top-0 z-30 border-b border-slate-800 bg-slate-950/80 backdrop-blur-xl">
-          <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-            <div className="flex items-center gap-4">
+        <header className="sticky top-0 z-30 border-b border-line bg-paper/85 backdrop-blur-xl">
+          <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-10 lg:py-5">
+            <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
-                className="rounded-xl border border-slate-800 p-2.5 text-slate-400 hover:bg-slate-800 lg:hidden"
+                aria-label="Ouvrir le menu"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-line bg-white text-ink lg:hidden"
               >
                 <Menu className="h-5 w-5" />
               </button>
-              <div>
-                <h1 className="text-lg font-bold text-white sm:text-xl">
+              <div className="min-w-0">
+                <p className="eyebrow hidden text-[10px] text-slate-500 sm:block">{today}</p>
+                <h1 className="wide truncate text-lg font-bold text-ink sm:mt-1 sm:text-2xl">
                   {activeTab === 'overview' && 'Tableau de bord'}
                   {activeTab === 'products' && 'Gestion des produits'}
                   {activeTab === 'add' && 'Nouveau produit'}
                 </h1>
-                <p className="hidden text-sm capitalize text-slate-500 sm:block">{today}</p>
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 sm:gap-3">
               <button
                 type="button"
                 onClick={loadProducts}
                 disabled={loading}
-                className="hidden items-center gap-2 rounded-xl border border-slate-800 px-4 py-2.5 text-sm font-medium text-slate-300 transition hover:bg-slate-800 disabled:opacity-50 sm:flex"
+                aria-label="Actualiser"
+                className="btn btn-outline h-11 px-3 sm:px-4"
               >
                 <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-                Actualiser
+                <span className="hidden sm:inline">Actualiser</span>
               </button>
-              <div className="hidden items-center gap-3 rounded-xl border border-slate-800 bg-slate-900 px-4 py-2 sm:flex">
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-orange-500 to-orange-600 text-xs font-bold text-white">
-                  AD
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-white">Administrateur</p>
-                  <p className="text-xs text-slate-500">En ligne</p>
+              <div className="hidden items-center gap-3 rounded-lg border border-line bg-white py-1.5 pr-4 pl-1.5 md:flex">
+                <div className="flex h-8 w-8 items-center justify-center rounded-md bg-ink font-mono text-[11px] text-white">AD</div>
+                <div className="leading-tight">
+                  <p className="text-sm font-semibold text-ink">Administrateur</p>
+                  <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> En ligne
+                  </p>
                 </div>
               </div>
             </div>
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto pt-24 p-4 sm:pt-24 sm:p-6 lg:pt-24 lg:p-8">
+        <main className="flex-1 px-4 pt-6 pb-16 sm:px-6 lg:px-10 lg:pt-8">
           {error && (
-            <div className="mb-6 flex items-center gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-5 py-4 text-rose-300">
+            <div role="alert" className="mb-6 flex animate-pop items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800">
               <AlertTriangle className="h-5 w-5 shrink-0" />
               {error}
             </div>
           )}
 
           {message && (
-            <div className="mb-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-5 py-4 text-emerald-300">
+            <div
+              role="status"
+              className={`mb-6 flex animate-pop items-center gap-3 rounded-xl border px-5 py-4 text-sm font-medium ${
+                isErrorMessage ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              }`}
+            >
+              {isErrorMessage ? <AlertTriangle className="h-5 w-5 shrink-0" /> : <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />}
               {message}
             </div>
           )}
 
           {/* Overview */}
           {activeTab === 'overview' && (
-            <div className="space-y-6">
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="animate-rise space-y-6">
+              <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line xl:grid-cols-4">
+                <StatCard icon={<Package className="h-4.5 w-4.5" />} label="Total produits" value={stats.total} sub={`${stats.featured} en vedette`} highlight />
                 <StatCard
-                  icon={<Package className="h-6 w-6" />}
-                  label="Total produits"
-                  value={stats.total}
-                  sub={`${stats.featured} en vedette`}
-                  gradient="from-indigo-500 to-violet-600"
-                />
-                <StatCard
-                  icon={<DollarSign className="h-6 w-6" />}
+                  icon={<DollarSign className="h-4.5 w-4.5" />}
                   label="Valeur du stock"
                   value={`${(stats.totalValue / 1000000).toFixed(2)}M`}
                   sub="FCFA"
-                  gradient="from-emerald-500 to-teal-600"
                 />
                 <StatCard
-                  icon={<TrendingUp className="h-6 w-6" />}
+                  icon={<TrendingUp className="h-4.5 w-4.5" />}
                   label="Prix moyen"
                   value={stats.avgPrice.toLocaleString()}
                   sub="FCFA / produit"
-                  gradient="from-orange-500 to-amber-600"
                 />
-                <StatCard
-                  icon={<Star className="h-6 w-6" />}
-                  label="Note moyenne"
-                  value={stats.avgRating}
-                  sub={`${stats.inStock} en stock`}
-                  gradient="from-pink-500 to-rose-600"
-                />
+                <StatCard icon={<Star className="h-4.5 w-4.5" />} label="Note moyenne" value={stats.avgRating} sub={`${stats.inStock} en stock`} />
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-3">
-                <MiniStat label="En stock" value={stats.inStock} color="text-emerald-400" />
-                <MiniStat label="Stock faible" value={stats.lowStock} color="text-amber-400" />
-                <MiniStat label="Ruptures" value={stats.outOfStock} color="text-rose-400" />
+              {/* État du stock */}
+              <div className="rounded-2xl border border-line bg-white p-5 sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="flex items-center gap-2 font-semibold text-ink">
+                    <Boxes className="h-4.5 w-4.5 text-brand" />
+                    État du stock
+                  </h3>
+                  <span className="font-mono text-xs text-slate-500">{stats.total} références</span>
+                </div>
+                <div className="mt-5 flex h-3 overflow-hidden rounded-full bg-sand">
+                  <span className="bg-emerald-500 transition-all duration-700" style={{ width: `${pct(healthyStock)}%` }} />
+                  <span className="bg-amber-400 transition-all duration-700" style={{ width: `${pct(stats.lowStock)}%` }} />
+                  <span className="bg-rose-500 transition-all duration-700" style={{ width: `${pct(stats.outOfStock)}%` }} />
+                </div>
+                <div className="mt-5 grid grid-cols-3 gap-3">
+                  <MiniStat label="En stock" value={stats.inStock} dot="bg-emerald-500" />
+                  <MiniStat label="Stock faible" value={stats.lowStock} dot="bg-amber-400" />
+                  <MiniStat label="Ruptures" value={stats.outOfStock} dot="bg-rose-500" />
+                </div>
               </div>
 
               <div className="grid gap-6 xl:grid-cols-2">
                 <ChartCard title="Valeur stock par catégorie">
                   {stockTrendData.length > 0 ? (
                     <ResponsiveContainer width="100%" height={280}>
-                      <AreaChart data={stockTrendData}>
+                      <AreaChart data={stockTrendData} margin={{ left: -8, right: 8, top: 8 }}>
                         <defs>
                           <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#f97316" stopOpacity={0.4} />
-                            <stop offset="95%" stopColor="#f97316" stopOpacity={0} />
+                            <stop offset="5%" stopColor="#3b6ea8" stopOpacity={0.3} />
+                            <stop offset="95%" stopColor="#3b6ea8" stopOpacity={0} />
                           </linearGradient>
                         </defs>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-                        <XAxis dataKey="name" tick={{ fill: '#94a3b8', fontSize: 12 }} />
-                        <YAxis tick={{ fill: '#94a3b8', fontSize: 12 }} />
-                        <Tooltip
-                          contentStyle={{
-                            background: '#1e293b',
-                            border: '1px solid #334155',
-                            borderRadius: '12px',
-                          }}
-                          labelStyle={{ color: '#f1f5f9' }}
-                        />
-                        <Area
-                          type="monotone"
-                          dataKey="value"
-                          stroke="#f97316"
-                          fill="url(#colorValue)"
-                          strokeWidth={2}
-                        />
+                        <CartesianGrid strokeDasharray="2 4" stroke="#dce3eb" vertical={false} />
+                        <XAxis dataKey="name" tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
+                        <YAxis tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
+                        <Tooltip contentStyle={tooltipStyle} labelStyle={{ color: '#fff' }} itemStyle={{ color: '#8fb3d9' }} />
+                        <Area type="monotone" dataKey="value" stroke="#3b6ea8" fill="url(#colorValue)" strokeWidth={2.5} />
                       </AreaChart>
                     </ResponsiveContainer>
                   ) : (
@@ -483,9 +518,11 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
                           data={categoriesData}
                           cx="50%"
                           cy="50%"
-                          innerRadius={60}
+                          innerRadius={62}
                           outerRadius={100}
-                          paddingAngle={4}
+                          paddingAngle={3}
+                          stroke="#fff"
+                          strokeWidth={2}
                           dataKey="value"
                           label={({ name, value }) => `${name}: ${value}`}
                         >
@@ -493,13 +530,7 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
                             <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                           ))}
                         </Pie>
-                        <Tooltip
-                          contentStyle={{
-                            background: '#1e293b',
-                            border: '1px solid #334155',
-                            borderRadius: '12px',
-                          }}
-                        />
+                        <Tooltip contentStyle={tooltipStyle} itemStyle={{ color: '#fff' }} />
                       </PieChart>
                     </ResponsiveContainer>
                   ) : (
@@ -511,49 +542,40 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
               <div className="grid gap-6 xl:grid-cols-3">
                 <ChartCard title="Distribution des prix" className="xl:col-span-2">
                   <ResponsiveContainer width="100%" height={260}>
-                    <BarChart data={priceData}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-                      <XAxis dataKey="range" tick={{ fill: '#94a3b8', fontSize: 12 }} />
-                      <YAxis tick={{ fill: '#94a3b8', fontSize: 12 }} />
-                      <Tooltip
-                        contentStyle={{
-                          background: '#1e293b',
-                          border: '1px solid #334155',
-                          borderRadius: '12px',
-                        }}
-                      />
-                      <Bar dataKey="count" fill="#6366f1" radius={[8, 8, 0, 0]} />
+                    <BarChart data={priceData} margin={{ left: -16, right: 8, top: 8 }}>
+                      <CartesianGrid strokeDasharray="2 4" stroke="#dce3eb" vertical={false} />
+                      <XAxis dataKey="range" tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
+                      <YAxis allowDecimals={false} tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
+                      <Tooltip contentStyle={tooltipStyle} cursor={{ fill: '#f3f5f8' }} itemStyle={{ color: '#8fb3d9' }} />
+                      <Bar dataKey="count" fill="#121826" radius={[6, 6, 0, 0]} maxBarSize={56} />
                     </BarChart>
                   </ResponsiveContainer>
                 </ChartCard>
 
-                <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-6">
+                <div className="rounded-2xl border border-line bg-white p-5 sm:p-6">
                   <div className="mb-4 flex items-center gap-2">
-                    <AlertTriangle className="h-5 w-5 text-amber-400" />
-                    <h3 className="font-semibold text-white">Alertes stock</h3>
+                    <AlertTriangle className="h-4.5 w-4.5 text-amber-500" />
+                    <h3 className="font-semibold text-ink">Alertes stock</h3>
                   </div>
                   {lowStockProducts.length === 0 ? (
-                    <p className="text-sm text-slate-500">Aucune alerte — stocks OK</p>
+                    <div className="flex flex-col items-center rounded-xl bg-paper py-10 text-center">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+                        <CheckCircle2 className="h-5 w-5" />
+                      </span>
+                      <p className="mt-3 text-sm text-slate-500">Aucune alerte — stocks OK</p>
+                    </div>
                   ) : (
-                    <ul className="space-y-3">
+                    <ul className="divide-y divide-line">
                       {lowStockProducts.map((p) => (
-                        <li
-                          key={p._id || p.id}
-                          className="flex items-center justify-between rounded-xl bg-slate-800/50 px-4 py-3"
-                        >
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-white">{p.name}</p>
-                            <p className="text-xs text-slate-500">{p.category}</p>
+                        <li key={p._id || p.id} className="flex items-center justify-between gap-3 py-3">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <img src={p.image} alt="" className="h-10 w-10 shrink-0 rounded-lg bg-sand object-cover" />
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-medium text-ink">{p.name}</p>
+                              <p className="text-xs text-slate-500">{p.category}</p>
+                            </div>
                           </div>
-                          <span
-                            className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${
-                              (p.stock || 0) === 0
-                                ? 'bg-rose-500/20 text-rose-400'
-                                : 'bg-amber-500/20 text-amber-400'
-                            }`}
-                          >
-                            {(p.stock || 0) === 0 ? 'Rupture' : `${p.stock} restants`}
-                          </span>
+                          <StockBadge stock={p.stock || 0} label={(p.stock || 0) === 0 ? 'Rupture' : `${p.stock} restants`} />
                         </li>
                       ))}
                     </ul>
@@ -565,119 +587,157 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
 
           {/* Products */}
           {activeTab === 'products' && (
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/50">
-              <div className="flex flex-col gap-4 border-b border-slate-800 p-6 sm:flex-row sm:items-center sm:justify-between">
+            <div className="animate-rise overflow-hidden rounded-2xl border border-line bg-white">
+              <div className="flex flex-col gap-4 border-b border-line p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
                 <div>
-                  <h2 className="text-lg font-semibold text-white">
-                    Catalogue ({filteredProducts.length})
+                  <h2 className="wide text-lg font-bold text-ink">
+                    Catalogue <span className="font-mono text-sm font-normal text-slate-400">({filteredProducts.length})</span>
                   </h2>
                   <p className="text-sm text-slate-500">Gérez tous vos produits en un seul endroit</p>
                 </div>
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Rechercher un produit..."
-                    className="w-full rounded-xl border border-slate-700 bg-slate-800 py-2.5 pl-10 pr-4 text-sm text-white outline-none focus:border-orange-500 sm:w-72"
-                  />
+                <div className="flex gap-2">
+                  <div className="relative flex-1 sm:flex-none">
+                    <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Rechercher un produit..."
+                      aria-label="Rechercher un produit"
+                      className="field h-11 py-0 pl-10 sm:w-72"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetForm();
+                      setActiveTab('add');
+                    }}
+                    className="btn btn-primary h-11 shrink-0 px-3.5"
+                    aria-label="Ajouter un produit"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span className="hidden sm:inline">Ajouter</span>
+                  </button>
                 </div>
               </div>
 
               {loading ? (
-                <div className="flex items-center justify-center py-20">
-                  <RefreshCw className="h-8 w-8 animate-spin text-orange-500" />
+                <div className="divide-y divide-line">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <div key={i} className="flex items-center gap-4 px-6 py-4">
+                      <div className="skeleton h-12 w-12 rounded-lg" />
+                      <div className="flex-1 space-y-2">
+                        <div className="skeleton h-3.5 w-1/3 rounded" />
+                        <div className="skeleton h-3 w-1/5 rounded" />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ) : filteredProducts.length === 0 ? (
-                <p className="py-20 text-center text-slate-500">Aucun produit trouvé</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[640px]">
-                    <thead>
-                      <tr className="border-b border-slate-800 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
-                        <th className="px-6 py-4">Produit</th>
-                        <th className="px-6 py-4">Catégorie</th>
-                        <th className="px-6 py-4">Prix</th>
-                        <th className="px-6 py-4">Stock</th>
-                        <th className="px-6 py-4">Note</th>
-                        <th className="px-6 py-4 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800">
-                      {filteredProducts.map((product) => (
-                        <tr key={product._id || product.id} className="transition hover:bg-slate-800/30">
-                          <td className="px-6 py-4">
-                            <div className="flex items-center gap-3">
-                              <img
-                                src={product.image}
-                                alt={product.name}
-                                className="h-12 w-12 rounded-xl object-cover ring-1 ring-slate-700"
-                              />
-                              <div>
-                                <p className="font-medium text-white">{product.name}</p>
-                                {product.featured && (
-                                  <span className="text-xs text-orange-400">★ Vedette</span>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4 text-sm text-slate-400">{product.category}</td>
-                          <td className="px-6 py-4 text-sm font-semibold text-emerald-400">
-                            {product.price.toLocaleString()} FCFA
-                          </td>
-                          <td className="px-6 py-4">
-                            <span
-                              className={`rounded-full px-2.5 py-1 text-xs font-bold ${
-                                (product.stock || 0) === 0
-                                  ? 'bg-rose-500/20 text-rose-400'
-                                  : (product.stock || 0) <= 5
-                                    ? 'bg-amber-500/20 text-amber-400'
-                                    : 'bg-emerald-500/20 text-emerald-400'
-                              }`}
-                            >
-                              {product.stock ?? 0}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 text-sm text-slate-400">⭐ {product.rating}</td>
-                          <td className="px-6 py-4 text-right">
-                            <div className="flex justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleEdit(product)}
-                              title="Modifier"
-                              aria-label="Modifier"
-                              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-700 bg-slate-800/80 text-slate-200 transition hover:bg-slate-700"
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(product._id)}
-                              title="Supprimer"
-                              aria-label="Supprimer"
-                              className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-rose-500/10 text-rose-400 transition hover:bg-rose-500/20"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="flex flex-col items-center py-20 text-center">
+                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-sand">
+                    <Search className="h-6 w-6 text-slate-400" />
+                  </span>
+                  <p className="mt-4 text-sm text-slate-500">Aucun produit trouvé</p>
                 </div>
+              ) : (
+                <>
+                  {/* Tableau — desktop */}
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full min-w-[720px]">
+                      <thead>
+                        <tr className="border-b border-line bg-paper/60 text-left">
+                          {['Produit', 'Catégorie', 'Prix', 'Stock', 'Note'].map((h) => (
+                            <th key={h} className="eyebrow px-6 py-3.5 text-[10px] font-medium text-slate-500">
+                              {h}
+                            </th>
+                          ))}
+                          <th className="eyebrow px-6 py-3.5 text-right text-[10px] font-medium text-slate-500">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-line">
+                        {pagination.pageItems.map((product) => (
+                          <tr key={product._id || product.id} className="transition-colors hover:bg-paper/70">
+                            <td className="px-6 py-3.5">
+                              <div className="flex items-center gap-3">
+                                <img src={product.image} alt={product.name} className="h-12 w-12 rounded-lg bg-sand object-cover" />
+                                <div className="min-w-0">
+                                  <p className="max-w-[260px] truncate font-medium text-ink">{product.name}</p>
+                                  {product.featured && (
+                                    <span className="mt-0.5 inline-flex items-center gap-1 font-mono text-[10px] tracking-wider text-brand-deep uppercase">
+                                      <Star className="h-3 w-3 fill-amber-400 text-amber-400" /> Vedette
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-6 py-3.5 text-sm text-slate-600">{product.category}</td>
+                            <td className="px-6 py-3.5 text-sm font-semibold whitespace-nowrap text-ink tabular-nums">
+                              {product.price.toLocaleString()} <span className="font-mono text-[10px] text-slate-400">FCFA</span>
+                            </td>
+                            <td className="px-6 py-3.5">
+                              <StockBadge stock={product.stock ?? 0} label={String(product.stock ?? 0)} />
+                            </td>
+                            <td className="px-6 py-3.5 text-sm text-slate-600">
+                              <span className="inline-flex items-center gap-1">
+                                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                                {product.rating}
+                              </span>
+                            </td>
+                            <td className="px-6 py-3.5 text-right">
+                              <RowActions onEdit={() => handleEdit(product)} onDelete={() => handleDelete(product._id)} />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Liste — mobile */}
+                  <ul className="divide-y divide-line md:hidden">
+                    {pagination.pageItems.map((product) => (
+                      <li key={product._id || product.id} className="flex items-center gap-3 px-4 py-3.5">
+                        <img src={product.image} alt={product.name} className="h-14 w-14 shrink-0 rounded-lg bg-sand object-cover" />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-ink">{product.name}</p>
+                          <p className="mt-0.5 truncate text-xs text-slate-500">
+                            {product.category}
+                            {product.featured && <span className="text-brand-deep"> · ★ Vedette</span>}
+                          </p>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold text-ink tabular-nums">{product.price.toLocaleString()} FCFA</span>
+                            <StockBadge stock={product.stock ?? 0} label={`Stock ${product.stock ?? 0}`} />
+                          </div>
+                        </div>
+                        <RowActions onEdit={() => handleEdit(product)} onDelete={() => handleDelete(product._id)} vertical />
+                      </li>
+                    ))}
+                  </ul>
+
+                  <Pagination
+                    page={pagination.page}
+                    pageCount={pagination.pageCount}
+                    onChange={(p) => {
+                      pagination.setPage(p);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    from={pagination.from}
+                    to={pagination.to}
+                    total={pagination.total}
+                    className="border-t border-line px-4 py-4 sm:px-6"
+                  />
+                </>
               )}
             </div>
           )}
 
           {/* Add product */}
           {activeTab === 'add' && (
-            <div className="mx-auto max-w-3xl rounded-2xl border border-slate-800 bg-slate-900/50 p-6 sm:p-8">
-              <div className="mb-8">
-                <h2 className="text-xl font-bold text-white">
-                  {editingProduct ? 'Modifier le produit' : 'Ajouter un produit'}
-                </h2>
+            <div className="mx-auto max-w-4xl animate-rise">
+              <div className="mb-6">
+                <p className="eyebrow text-brand-deep">{editingProduct ? 'Édition' : 'Création'}</p>
+                <h2 className="wide mt-2 text-2xl font-bold text-ink">{editingProduct ? 'Modifier le produit' : 'Ajouter un produit'}</h2>
                 <p className="mt-1 text-sm text-slate-500">
                   {editingProduct
                     ? 'Modifiez les informations du produit puis enregistrez.'
@@ -686,119 +746,85 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-6">
-                <div className="grid gap-6 sm:grid-cols-2">
-                  <FormField label="Nom du produit *">
-                    <input
-                      name="name"
-                      value={formData.name}
-                      onChange={handleChange}
-                      required
-                      className={inputClass}
-                      placeholder="Ex: Perceuse sans fil Makita"
-                    />
-                  </FormField>
-                  <FormField label="Catégorie *">
-                    <input
-                      name="category"
-                      value={formData.category}
-                      onChange={handleChange}
-                      required
-                      className={inputClass}
-                      placeholder="Ex: Outils électriques"
-                    />
-                  </FormField>
-                  <FormField label="Prix (FCFA) *">
-                    <input
-                      name="price"
-                      type="number"
-                      min="0"
-                      value={formData.price}
-                      onChange={handleChange}
-                      required
-                      className={inputClass}
-                    />
-                  </FormField>
-                  <FormField label="Stock">
-                    <input
-                      name="stock"
-                      type="number"
-                      min="0"
-                      value={formData.stock}
-                      onChange={handleChange}
-                      className={inputClass}
-                    />
-                  </FormField>
-                  <FormField label="Note (0-5)">
-                    <input
-                      name="rating"
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      max="5"
-                      value={formData.rating}
-                      onChange={handleChange}
-                      className={inputClass}
-                    />
-                  </FormField>
-                  <FormField label="Photos du produit *">
-                    <LocalImagePicker selected={selectedImages} onChange={setSelectedImages} />
-                    <p className="mt-2 text-xs text-slate-500">
-                      Cliquez pour ouvrir votre ordinateur et choisir les photos du produit.
-                    </p>
-                  </FormField>
-                </div>
-
-                <FormField label="Description">
-                  <textarea
-                    name="description"
-                    value={formData.description}
-                    onChange={handleChange}
-                    rows={4}
-                    className={inputClass}
-                    placeholder="Description détaillée du produit..."
-                  />
-                </FormField>
-
-                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-700 bg-slate-800/50 px-4 py-3">
-                  <input
-                    name="featured"
-                    type="checkbox"
-                    checked={formData.featured}
-                    onChange={handleChange}
-                    className="h-5 w-5 rounded accent-orange-500"
-                  />
-                  <div>
-                    <span className="text-sm font-semibold text-white">Produit vedette</span>
-                    <p className="text-xs text-slate-500">Afficher en page d'accueil</p>
+                <FormSection index="01" title="Informations">
+                  <div className="grid gap-5 sm:grid-cols-2">
+                    <FormField label="Nom du produit *" htmlFor="p-name">
+                      <input id="p-name" name="name" value={formData.name} onChange={handleChange} required className={inputClass} placeholder="Ex: Perceuse sans fil Makita" />
+                    </FormField>
+                    <FormField label="Catégorie *" htmlFor="p-category">
+                      <input
+                        id="p-category"
+                        name="category"
+                        value={formData.category}
+                        onChange={handleChange}
+                        required
+                        list="p-category-list"
+                        autoComplete="off"
+                        className={inputClass}
+                        placeholder="Ex: Outils électriques"
+                      />
+                      {/* Suggestions : catégories déjà utilisées (évite les doublons « Perceuse » / « perceuses ») */}
+                      <datalist id="p-category-list">
+                        {existingCategories.map((c) => (
+                          <option key={c.name} value={c.name} />
+                        ))}
+                      </datalist>
+                      <p className="mt-1.5 text-xs text-slate-500">
+                        Chaque catégorie apparaît automatiquement sur l'accueil et dans les filtres du catalogue.
+                      </p>
+                    </FormField>
                   </div>
-                </label>
+                  <FormField label="Description" htmlFor="p-description">
+                    <textarea
+                      id="p-description"
+                      name="description"
+                      value={formData.description}
+                      onChange={handleChange}
+                      rows={4}
+                      className={`${inputClass} resize-y`}
+                      placeholder="Description détaillée du produit..."
+                    />
+                  </FormField>
+                </FormSection>
 
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-start">
-                  <button
-                    type="submit"
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 px-6 py-3.5 font-semibold text-white shadow-lg shadow-orange-500/25 transition hover:from-orange-600 hover:to-orange-700 sm:w-auto"
-                  >
+                <FormSection index="02" title="Prix & stock">
+                  <div className="grid gap-5 sm:grid-cols-3">
+                    <FormField label="Prix (FCFA) *" htmlFor="p-price">
+                      <input id="p-price" name="price" type="number" min="0" inputMode="numeric" value={formData.price} onChange={handleChange} required className={inputClass} />
+                    </FormField>
+                    <FormField label="Stock" htmlFor="p-stock">
+                      <input id="p-stock" name="stock" type="number" min="0" inputMode="numeric" value={formData.stock} onChange={handleChange} className={inputClass} />
+                    </FormField>
+                    <FormField label="Note (0-5)" htmlFor="p-rating">
+                      <input id="p-rating" name="rating" type="number" step="0.1" min="0" max="5" inputMode="decimal" value={formData.rating} onChange={handleChange} className={inputClass} />
+                    </FormField>
+                  </div>
+
+                  <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-line bg-paper px-4 py-3.5 transition-colors hover:border-slate-300">
+                    <div>
+                      <span className="text-sm font-semibold text-ink">Produit vedette</span>
+                      <p className="text-xs text-slate-500">Afficher en page d'accueil</p>
+                    </div>
+                    <span className="relative inline-flex shrink-0 items-center">
+                      <input name="featured" type="checkbox" checked={formData.featured} onChange={handleChange} className="peer sr-only" />
+                      <span className="h-6 w-11 rounded-full bg-slate-300 transition-colors peer-checked:bg-brand peer-focus-visible:ring-2 peer-focus-visible:ring-brand peer-focus-visible:ring-offset-2" />
+                      <span className="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+                    </span>
+                  </label>
+                </FormSection>
+
+                <FormSection index="03" title="Photos du produit *" icon={<ImageIcon className="h-4 w-4" />}>
+                  <LocalImagePicker selected={selectedImages} onChange={setSelectedImages} />
+                  <p className="text-xs text-slate-500">Cliquez pour ouvrir votre ordinateur et choisir les photos du produit.</p>
+                </FormSection>
+
+                <div className="sticky bottom-0 -mx-4 flex flex-col gap-3 border-t border-line bg-paper/95 px-4 py-4 backdrop-blur sm:static sm:mx-0 sm:flex-row sm:border-0 sm:bg-transparent sm:px-0 sm:py-0">
+                  <button type="submit" className="btn btn-primary btn-lg w-full sm:w-auto">
                     <Plus className="h-5 w-5" />
                     {editingProduct ? 'Enregistrer les modifications' : 'Ajouter le produit'}
                   </button>
                   {editingProduct && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingProduct(null);
-                        setFormData({
-                          name: '',
-                          category: '',
-                          price: '',
-                          stock: '',
-                          rating: '4.5',
-                          description: '',
-                          featured: false,
-                        });
-                        setSelectedImages([]);
-                      }}
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-6 py-3.5 font-semibold text-slate-200 transition hover:bg-slate-700 sm:w-auto"
-                    >
+                    <button type="button" onClick={resetForm} className="btn btn-outline btn-lg w-full sm:w-auto">
                       Annuler
                     </button>
                   )}
@@ -812,64 +838,88 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
   );
 };
 
-const inputClass =
-  'mt-2 w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm text-white outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 placeholder:text-slate-500';
+const inputClass = 'field';
 
 function StatCard({
   icon,
   label,
   value,
   sub,
-  gradient,
+  highlight = false,
 }: {
   icon: React.ReactNode;
   label: string;
   value: string | number;
   sub: string;
-  gradient: string;
+  highlight?: boolean;
 }) {
   return (
-    <div className="group relative overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/80 p-6 transition hover:border-slate-700">
-      <div
-        className={`absolute -right-4 -top-4 h-24 w-24 rounded-full bg-gradient-to-br ${gradient} opacity-10 blur-2xl transition group-hover:opacity-20`}
-      />
-      <div
-        className={`inline-flex rounded-xl bg-gradient-to-br ${gradient} p-3 text-white shadow-lg`}
-      >
-        {icon}
+    <div className={`flex flex-col p-4 sm:p-6 ${highlight ? 'bg-ink text-white' : 'bg-white text-ink'}`}>
+      <div className="flex items-center justify-between gap-2">
+        <p className={`text-xs font-medium sm:text-sm ${highlight ? 'text-white/60' : 'text-slate-500'}`}>{label}</p>
+        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${highlight ? 'bg-brand text-white' : 'bg-brand-tint text-brand-deep'}`}>
+          {icon}
+        </span>
       </div>
-      <p className="mt-4 text-sm font-medium text-slate-400">{label}</p>
-      <p className="mt-1 text-3xl font-bold text-white">{value}</p>
-      <p className="mt-1 text-xs text-slate-500">{sub}</p>
+      <p className="display mt-5 truncate text-[1.7rem] tabular-nums sm:text-[2.4rem]">{value}</p>
+      <p className={`mt-1.5 font-mono text-[11px] ${highlight ? 'text-white/45' : 'text-slate-400'}`}>{sub}</p>
     </div>
   );
 }
 
-function MiniStat({ label, value, color }: { label: string; value: number; color: string }) {
+function MiniStat({ label, value, dot }: { label: string; value: number; dot: string }) {
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/50 px-5 py-4">
-      <p className="text-sm text-slate-500">{label}</p>
-      <p className={`mt-1 text-2xl font-bold ${color}`}>{value}</p>
+    <div>
+      <p className="flex items-center gap-2 text-xs text-slate-500 sm:text-sm">
+        <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
+        {label}
+      </p>
+      <p className="wide mt-1 text-2xl font-bold text-ink tabular-nums">{value}</p>
     </div>
   );
 }
 
-function ChartCard({
-  title,
-  children,
-  className = '',
-}: {
-  title: string;
-  children: React.ReactNode;
-  className?: string;
-}) {
+function StockBadge({ stock, label }: { stock: number; label: string }) {
+  const tone =
+    stock === 0
+      ? 'bg-rose-50 text-rose-700 ring-rose-200'
+      : stock <= 5
+        ? 'bg-amber-50 text-amber-700 ring-amber-200'
+        : 'bg-emerald-50 text-emerald-700 ring-emerald-200';
+  return <span className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium ring-1 ring-inset ${tone}`}>{label}</span>;
+}
+
+function RowActions({ onEdit, onDelete, vertical = false }: { onEdit: () => void; onDelete: () => void; vertical?: boolean }) {
   return (
-    <div
-      className={`rounded-2xl border border-slate-800 bg-slate-900/50 p-6 ${className}`}
-    >
-      <div className="mb-4 flex items-center gap-2">
-        <BarChart3 className="h-5 w-5 text-orange-400" />
-        <h3 className="font-semibold text-white">{title}</h3>
+    <div className={`flex justify-end gap-2 ${vertical ? 'flex-col' : ''}`}>
+      <button
+        type="button"
+        onClick={onEdit}
+        title="Modifier"
+        aria-label="Modifier"
+        className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-white text-ink transition hover:border-ink/40"
+      >
+        <Pencil className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        onClick={onDelete}
+        title="Supprimer"
+        aria-label="Supprimer"
+        className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-rose-100 bg-rose-50 text-rose-600 transition hover:bg-rose-100"
+      >
+        <Trash2 className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
+function ChartCard({ title, children, className = '' }: { title: string; children: React.ReactNode; className?: string }) {
+  return (
+    <div className={`min-w-0 rounded-2xl border border-line bg-white p-5 sm:p-6 ${className}`}>
+      <div className="mb-5 flex items-center gap-2">
+        <BarChart3 className="h-4.5 w-4.5 text-brand-deep" />
+        <h3 className="font-semibold text-ink">{title}</h3>
       </div>
       {children}
     </div>
@@ -877,17 +927,28 @@ function ChartCard({
 }
 
 function EmptyChart() {
+  return <div className="flex h-[280px] items-center justify-center rounded-xl bg-paper text-sm text-slate-500">Aucune donnée disponible</div>;
+}
+
+function FormSection({ index, title, icon, children }: { index: string; title: string; icon?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="flex h-[280px] items-center justify-center text-sm text-slate-500">
-      Aucune donnée disponible
-    </div>
+    <section className="rounded-2xl border border-line bg-white p-5 sm:p-7">
+      <h3 className="mb-5 flex items-center gap-3 text-sm font-semibold text-ink">
+        <span className="font-mono text-[11px] text-brand">{index}</span>
+        {title}
+        {icon && <span className="text-slate-400">{icon}</span>}
+      </h3>
+      <div className="space-y-5">{children}</div>
+    </section>
   );
 }
 
-function FormField({ label, children }: { label: string; children: React.ReactNode }) {
+function FormField({ label, htmlFor, children }: { label: string; htmlFor?: string; children: React.ReactNode }) {
   return (
     <div>
-      <label className="block text-sm font-semibold text-slate-300">{label}</label>
+      <label htmlFor={htmlFor} className="field-label">
+        {label}
+      </label>
       {children}
     </div>
   );

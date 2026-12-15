@@ -2,6 +2,7 @@ import { Router } from 'express';
 import Product from '../models/Product.js';
 import { isUsingFileStore } from '../db/connection.js';
 import { fileStore } from '../store/fileStore.js';
+import { requireAdmin } from '../auth/adminAuth.js';
 
 const router = Router();
 
@@ -49,7 +50,7 @@ function normalizeProductImages(body: { image?: string; images?: string[] }) {
   return { image: resolved[0], images: resolved };
 }
 
-router.post('/', async (req, res) => {
+router.post('/', requireAdmin, async (req, res) => {
   try {
     const { name, category, price, stock, rating, description, featured } = req.body;
     if (!name?.trim() || !category?.trim() || price == null || Number.isNaN(price)) {
@@ -84,7 +85,7 @@ router.post('/', async (req, res) => {
   }
 });
 
-router.put('/:id', async (req, res) => {
+router.put('/:id', requireAdmin, async (req, res) => {
   try {
     if (isUsingFileStore()) {
       const updated = await fileStore.update(req.params.id, req.body);
@@ -107,7 +108,7 @@ router.put('/:id', async (req, res) => {
   }
 });
 
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requireAdmin, async (req, res) => {
   try {
     if (isUsingFileStore()) {
       const deleted = await fileStore.delete(req.params.id);

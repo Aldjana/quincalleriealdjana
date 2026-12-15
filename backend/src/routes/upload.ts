@@ -2,6 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
 import dotenv from 'dotenv';
+import { requireAdmin } from '../auth/adminAuth.js';
 
 dotenv.config();
 
@@ -35,7 +36,7 @@ const upload = multer({
 });
 
 // Endpoint pour uploader une seule image
-router.post('/single', upload.single('image'), async (req, res) => {
+router.post('/single', requireAdmin, upload.single('image'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: 'Aucun fichier uploadé' });
@@ -78,7 +79,7 @@ router.post('/single', upload.single('image'), async (req, res) => {
 });
 
 // Endpoint pour uploader plusieurs images
-router.post('/multiple', upload.array('images', 6), async (req, res) => {
+router.post('/multiple', requireAdmin, upload.array('images', 6), async (req, res) => {
   try {
     if (!req.files || !Array.isArray(req.files) || req.files.length === 0) {
       return res.status(400).json({ error: 'Aucun fichier uploadé' });

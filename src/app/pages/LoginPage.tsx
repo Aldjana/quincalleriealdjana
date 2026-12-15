@@ -1,16 +1,23 @@
 import { useState } from 'react';
-import { Lock, Mail, Wrench, ShieldCheck } from 'lucide-react';
+import { Lock, Mail, ShieldCheck, ArrowLeft, Loader2, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { BrandLogo, BrandMark } from '../components/ui/BrandMark';
+import { API_BASE_URL } from '../../config/api';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 interface LoginPageProps {
   onLogin: (token: string) => void;
+  /** Message informatif (ex. : session expirée) */
+  notice?: string;
 }
 
-export const LoginPage = ({ onLogin }: LoginPageProps) => {
+export const LoginPage = ({ onLogin, notice = '' }: LoginPageProps) => {
+  usePageTitle('Administration');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -18,8 +25,7 @@ export const LoginPage = ({ onLogin }: LoginPageProps) => {
     setLoading(true);
 
     try {
-      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:4000';
-      const response = await fetch(`${apiUrl}/api/auth/login`, {
+      const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -27,9 +33,9 @@ export const LoginPage = ({ onLogin }: LoginPageProps) => {
         body: JSON.stringify({ email, password }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
-      if (data.success) {
+      if (data.success && data.token) {
         localStorage.setItem('adminToken', data.token);
         onLogin(data.token);
       } else {
@@ -43,83 +49,118 @@ export const LoginPage = ({ onLogin }: LoginPageProps) => {
   };
 
   return (
-    <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-slate-950 px-4">
-      <div className="pointer-events-none absolute inset-0">
-        <div className="absolute -left-32 top-0 h-96 w-96 rounded-full bg-orange-500/10 blur-3xl" />
-        <div className="absolute -right-32 bottom-0 h-96 w-96 rounded-full bg-indigo-500/10 blur-3xl" />
+    <main className="grid min-h-dvh w-full bg-paper lg:grid-cols-2">
+      {/* Panneau de marque */}
+      <div className="relative hidden flex-col justify-between overflow-hidden bg-ink p-12 text-white lg:flex xl:p-16">
+        <div className="grain pointer-events-none absolute inset-0" />
+        <p className="relative font-mono text-[11px] tracking-[0.22em] text-white/45 uppercase">
+          Quincaillerie <span className="text-white">Aldjana</span>
+        </p>
+        <div className="relative">
+          <BrandLogo className="mb-10 h-32 w-32 ring-white/15 shadow-[0_20px_60px_-20px_rgb(0_0_0/0.8)]" />
+          <p className="eyebrow text-brand-light">Espace sécurisé</p>
+          <p className="display mt-5 text-[3.6rem] xl:text-[4.4rem]">
+            Gérez votre
+            <br />
+            <span className="text-white/40">catalogue.</span>
+          </p>
+          <p className="mt-6 max-w-sm text-[15px] leading-relaxed text-white/55">
+            Produits, stocks et statistiques de la Quincaillerie Aldjana, réunis dans un seul tableau de bord.
+          </p>
+        </div>
+        <div className="relative">
+          <div className="ruler text-white/15" />
+          <p className="mt-4 font-mono text-[11px] tracking-[0.2em] text-white/35 uppercase">Administration · Dakar</p>
+        </div>
       </div>
 
-      <div className="relative w-full max-w-md">
-        <div className="overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl shadow-black/50">
-          <div className="relative px-8 pb-10 pt-10 text-center">
-            <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-500 to-orange-600 shadow-lg shadow-orange-500/30">
-              <Wrench className="h-8 w-8 text-white" />
-            </div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-orange-400">
-              Espace sécurisé
-            </p>
-            <h1 className="mt-2 text-2xl font-bold text-white">Administration</h1>
-            <p className="mt-2 text-sm text-slate-400">Quincaillerie Aldjana</p>
+      {/* Formulaire */}
+      <div className="flex flex-col px-5 py-8 sm:px-10">
+        <Link
+          to="/"
+          className="inline-flex min-h-11 items-center gap-2 self-start text-sm font-medium text-slate-500 transition hover:text-ink"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Retour à la boutique
+        </Link>
+
+        <div className="mx-auto flex w-full max-w-sm flex-1 animate-rise flex-col justify-center py-10">
+          <div className="lg:hidden">
+            <BrandMark tone="light" size="md" showTagline={false} />
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-5 px-8 pb-8">
+          <p className="eyebrow mt-10 text-brand-deep lg:mt-0">Espace sécurisé</p>
+          <h1 className="display mt-3 text-[2.6rem] text-ink">Administration</h1>
+          <p className="mt-2 text-sm text-slate-500">Quincaillerie Aldjana</p>
+
+          <form onSubmit={handleSubmit} className="mt-10 space-y-5">
+            {notice && !error && (
+              <div role="status" className="flex animate-pop items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm font-medium text-amber-900">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                {notice}
+              </div>
+            )}
+
             {error && (
-              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm font-medium text-rose-300">
+              <div role="alert" className="flex animate-pop items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm font-medium text-rose-800">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 {error}
               </div>
             )}
 
-            <div className="space-y-2">
-              <label className="block text-sm font-semibold text-slate-300">Email</label>
+            <div>
+              <label htmlFor="login-email" className="field-label">Email</label>
               <div className="relative">
-                <Mail className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
+                <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-[18px] w-[18px] -translate-y-1/2 text-slate-400" />
                 <input
+                  id="login-email"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
-                  className="w-full rounded-xl border border-slate-700 bg-slate-800 py-3 pl-12 pr-4 text-sm text-white outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20"
-                  placeholder="admin@quincaillerie.com"
+                  autoComplete="username"
+                  className="field pl-11"
+                  placeholder="vous@exemple.com"
                 />
               </div>
             </div>
 
-            <div className="space-y-2">
-              <label className="block text-sm font-semibold text-slate-300">Mot de passe</label>
+            <div>
+              <label htmlFor="login-password" className="field-label">Mot de passe</label>
               <div className="relative">
-                <Lock className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
+                <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-[18px] w-[18px] -translate-y-1/2 text-slate-400" />
                 <input
-                  type="password"
+                  id="login-password"
+                  type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  className="w-full rounded-xl border border-slate-700 bg-slate-800 py-3 pl-12 pr-4 text-sm text-white outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20"
+                  autoComplete="current-password"
+                  className="field pr-12 pl-11"
                   placeholder="••••••••"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                  className="absolute top-1/2 right-1.5 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 transition hover:bg-sand hover:text-ink"
+                >
+                  {showPassword ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
+                </button>
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 px-6 py-3.5 font-semibold text-white shadow-lg shadow-orange-500/25 transition hover:from-orange-600 hover:to-orange-700 disabled:opacity-50"
-            >
-              <ShieldCheck className="h-5 w-5" />
+            <button type="submit" disabled={loading} className="btn btn-ink btn-lg w-full">
+              {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : <ShieldCheck className="h-5 w-5" />}
               {loading ? 'Connexion...' : 'Accéder au dashboard'}
             </button>
           </form>
 
-          <div className="border-t border-slate-800 bg-slate-900/80 px-8 py-4 text-center">
-            <Link to="/" className="text-sm text-slate-500 transition hover:text-orange-400">
-              ← Retour à la boutique
-            </Link>
-          </div>
+          <p className="mt-10 text-center text-xs text-slate-500">
+            Accès réservé aux administrateurs — URL : <span className="font-mono text-slate-500">/admin</span>
+          </p>
         </div>
-
-        <p className="mt-6 text-center text-xs text-slate-600">
-          Accès réservé aux administrateurs — URL : <span className="text-slate-500">/admin</span>
-        </p>
       </div>
-    </div>
+    </main>
   );
 };

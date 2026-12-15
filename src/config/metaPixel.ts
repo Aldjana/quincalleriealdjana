@@ -56,7 +56,13 @@ export const initMetaPixel = () => {
     t.async = !0;
     t.src = v;
     s = b.getElementsByTagName(e)[0];
-    s.parentNode.insertBefore(t, s);
+    // Performance : le script Meta (~270 Ko) est chargé après l'affichage de la page.
+    // Les événements envoyés entre-temps sont gardés dans la file d'attente fbq (aucune perte).
+    const inject = () => s.parentNode.insertBefore(t, s);
+    const whenIdle = () =>
+      'requestIdleCallback' in window ? (window as any).requestIdleCallback(inject, { timeout: 4000 }) : setTimeout(inject, 1500);
+    if (document.readyState === 'complete') whenIdle();
+    else window.addEventListener('load', whenIdle, { once: true });
   })(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
 
   // Attendre un peu que le script soit chargé avant d'initialiser

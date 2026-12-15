@@ -1,13 +1,21 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Search, Filter, ShoppingCart, Star, ShoppingBag, X, Loader2 } from 'lucide-react';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Search, SlidersHorizontal, ShoppingBag, X, Check, SearchX, Truck, Shield } from 'lucide-react';
 import emailjs from '@emailjs/browser';
 import { EMAILJS_CONFIG } from '../../config/emailjs';
 import { productsAPI, type Product } from '../../config/api';
-import { ProductGallery } from '../components/ProductGallery';
+import { ProductCard } from '../components/ui/ProductCard';
+import { OrderModal } from '../components/ui/OrderModal';
+import { Price, ProductGridSkeleton, Toast } from '../components/ui/primitives';
 import { useCart } from '../context/CartContext';
+import { Pagination, usePagination } from '../components/ui/Pagination';
+import { getCategories, sameCategory } from '../../utils/categories';
+import { usePageTitle } from '../hooks/usePageTitle';
+
+const PRODUCTS_PER_PAGE = 12;
 
 export const ProductsPage = () => {
+  usePageTitle('Tous les produits', 'Catalogue complet de la Quincaillerie Aldjana : outils électriques, outils manuels et matériaux. Commande en ligne et livraison 24h.');
   const navigate = useNavigate();
   const { addToCart } = useCart();
   const [allProducts, setAllProducts] = useState<Product[]>([]);
@@ -17,7 +25,32 @@ export const ProductsPage = () => {
   const [showNotification, setShowNotification] = useState(false);
   const [showCartNotification, setShowCartNotification] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [orderError, setOrderError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [sort, setSort] = useState<'default' | 'price-asc' | 'price-desc' | 'rating'>('default');
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Catégorie (réelle, saisie dans l'admin) — gardée dans l'adresse : /products?categorie=…
+  const category = searchParams.get('categorie') ?? '';
+
+  // Recherche lancée depuis la barre du header
+  useEffect(() => {
+    const q = searchParams.get('q');
+    if (q !== null) setSearchTerm(q);
+  }, [searchParams]);
+
+  const setCategory = (name: string) => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (name) next.set('categorie', name);
+        else next.delete('categorie');
+        return next;
+      },
+      { replace: true }
+    );
+  };
   const [formData, setFormData] = useState({
     customerName: '',
     customerPhone: '',
@@ -60,12 +93,39 @@ export const ProductsPage = () => {
     navigate(`/product/${productId}`);
   };
 
-  const filteredProducts = allProducts.filter(
-    (product) =>
-      product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      product.category.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (product.description && product.description.toLowerCase().includes(searchTerm.toLowerCase()))
-  );
+  const categories = useMemo(() => getCategories(allProducts), [allProducts]);
+  const activeFilterCount = (category ? 1 : 0) + (sort !== 'default' ? 1 : 0) + (inStockOnly ? 1 : 0);
+
+  const filteredProducts = useMemo(() => {
+    const list = allProducts.filter(
+      (product) =>
+        (product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          product.category.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          (product.description && product.description.toLowerCase().includes(searchTerm.toLowerCase()))) &&
+        (!category || sameCategory(product.category, category)) &&
+        (!inStockOnly || (product.stock ?? 0) > 0)
+    );
+    if (sort === 'price-asc') return [...list].sort((a, b) => a.price - b.price);
+    if (sort === 'price-desc') return [...list].sort((a, b) => b.price - a.price);
+    if (sort === 'rating') return [...list].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
+    return list;
+  }, [allProducts, searchTerm, category, sort, inStockOnly]);
+
+  const resetFilters = () => {
+    setSearchTerm('');
+    setCategory('');
+    setSort('default');
+    setInStockOnly(false);
+    setCategory('');
+  };
+
+  // Pagination (côté navigateur) — revient à la page 1 à chaque nouvelle recherche
+  const gridTopRef = useRef<HTMLDivElement>(null);
+  const pagination = usePagination(filteredProducts, PRODUCTS_PER_PAGE, `${searchTerm}|${category}|${sort}|${inStockOnly}`);
+  const goToPage = (p: number) => {
+    pagination.setPage(p);
+    gridTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   const handleAddToCart = (product: Product) => {
     addToCart(product);
@@ -76,6 +136,7 @@ export const ProductsPage = () => {
   const handleOrderClick = (product: Product) => {
     setSelectedProduct(product);
     setShowOrderForm(true);
+    setOrderError('');
     setFormData({ customerName: '', customerPhone: '', customerAddress: '' });
   };
 
@@ -83,6 +144,7 @@ export const ProductsPage = () => {
     e.preventDefault();
     if (!selectedProduct) return;
     setIsSubmitting(true);
+    setOrderError('');
 
     try {
       const orderDetails = `${selectedProduct.name} - Prix unitaire: ${selectedProduct.price.toLocaleString()} FCFA`;
@@ -109,7 +171,7 @@ export const ProductsPage = () => {
       setTimeout(() => setShowNotification(false), 3000);
     } catch (error) {
       console.error("Erreur lors de l'envoi de l'email:", error);
-      alert("Erreur lors de l'envoi de la commande. Veuillez réessayer.");
+      setOrderError("Erreur lors de l'envoi de la commande. Veuillez réessayer.");
     } finally {
       setIsSubmitting(false);
     }
@@ -119,231 +181,248 @@ export const ProductsPage = () => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
+  const header = (
+    <section className="mx-auto max-w-7xl bg-paper px-4 pt-4 sm:px-6 sm:pt-6">
+      <div className="relative overflow-hidden rounded-3xl bg-brand-deep px-6 py-10 text-white sm:px-12 sm:py-14">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgb(255_255_255/0.08)_1px,transparent_1px)] [background-size:20px_20px]" />
+        <div className="relative flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+          <div>
+            <span className="inline-flex rounded-full bg-white/15 px-4 py-1.5 text-xs font-bold tracking-wide uppercase backdrop-blur">Catalogue</span>
+            <h1 className="display mt-4 text-[2.4rem] sm:text-[3.4rem]">Tous les produits</h1>
+            <p className="mt-3 max-w-md text-[15px] leading-relaxed text-white/75">
+              Outils et équipements sélectionnés pour les professionnels et les particuliers exigeants.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-2 text-sm font-medium backdrop-blur">
+              <Truck className="h-4 w-4 text-amber-300" /> Livraison 24h Express
+            </span>
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-2 text-sm font-medium backdrop-blur">
+              <Shield className="h-4 w-4 text-amber-300" /> Garantie 2 ans
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+
   if (isLoading && allProducts.length === 0) {
     return (
-      <div className="flex min-h-[calc(100vh-5rem)] items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <div className="h-12 w-12 animate-spin rounded-full border-4 border-orange-500 border-t-transparent" />
-          <p className="text-gray-600">Chargement des produits...</p>
+      <div className="w-full min-w-0 flex-1 pb-16" role="status" aria-label="Chargement des produits...">
+        {header}
+        <div className="mx-auto max-w-7xl px-4 pt-8 sm:px-6">
+          <span className="sr-only">Chargement des produits...</span>
+          <ProductGridSkeleton />
         </div>
       </div>
     );
   }
 
   return (
-    <div className="w-full min-w-0 flex-1 pb-12 sm:pb-16">
-      <div className="mx-auto max-w-7xl px-3 py-6 sm:px-4 sm:py-8 lg:px-6">
-        <header className="mb-6 rounded-2xl border border-slate-200/90 bg-white/90 px-3 py-4 shadow-sm backdrop-blur sm:mb-8 sm:px-5 sm:py-5 md:px-6">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-orange-600">Catalogue</p>
-              <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Tous les produits</h1>
-              <p className="mt-1 max-w-xl text-sm text-slate-600">
-                Outils et équipements sélectionnés pour les professionnels et les particuliers exigeants.
-              </p>
-            </div>
-            <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-end lg:w-auto">
-              <div className="relative w-full sm:w-64">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="search"
-                  placeholder="Rechercher un produit…"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/80 py-2.5 pl-10 pr-3 text-base text-slate-900 outline-none transition focus:border-orange-400 focus:bg-white focus:ring-2 focus:ring-orange-500/20 sm:text-sm"
-                />
-              </div>
+    <div className="w-full min-w-0 flex-1 pb-16 sm:pb-24">
+      {header}
+
+      {/* Barre d'outils collante */}
+      <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-30 bg-paper/90 backdrop-blur-xl sm:top-[4.5rem]">
+        <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-3 sm:gap-3 sm:px-6">
+          <div className="relative min-w-0 flex-1 sm:max-w-md">
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-[18px] w-[18px] -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              placeholder="Rechercher un produit…"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              aria-label="Rechercher un produit"
+              className="field h-11 rounded-full py-0 pr-10 pl-10"
+            />
+            {searchTerm && (
               <button
                 type="button"
-                className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 sm:w-auto"
+                onClick={() => setSearchTerm('')}
+                aria-label="Effacer la recherche"
+                className="absolute top-1/2 right-1.5 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 transition hover:bg-sand hover:text-ink"
               >
-                <Filter className="h-4 w-4 text-slate-500" />
-                Filtres
+                <X className="h-4 w-4" />
               </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowFilters((v) => !v)}
+            aria-expanded={showFilters}
+            aria-controls="catalogue-filtres"
+            aria-label={`Filtres${activeFilterCount ? ` (${activeFilterCount} actif${activeFilterCount > 1 ? 's' : ''})` : ''}`}
+            className={`btn h-11 shrink-0 px-3.5 sm:px-4 ${showFilters || activeFilterCount ? 'btn-primary' : 'btn-outline'}`}
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            <span className="hidden sm:inline">Filtres</span>
+            {activeFilterCount > 0 && (
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-400 px-1 text-[11px] font-bold text-ink">{activeFilterCount}</span>
+            )}
+          </button>
+          <p className="ml-auto hidden shrink-0 font-mono text-xs tracking-wide text-slate-500 uppercase md:block">
+            <span className="text-ink">{filteredProducts.length}</span> produit{filteredProducts.length > 1 ? 's' : ''}
+          </p>
+        </div>
+      </div>
+
+        {showFilters && (
+          <div id="catalogue-filtres" className="mx-auto max-w-7xl animate-rise px-4 pt-4 sm:px-6">
+            <div className="rounded-2xl border border-line bg-white p-4 shadow-[0_18px_40px_-30px_rgb(18_24_38/0.45)] sm:p-5">
+              <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:gap-8">
+                <fieldset className="min-w-0 flex-1">
+                  <legend className="text-xs font-bold tracking-wide text-slate-600 uppercase">Catégorie</legend>
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    {[{ name: '', count: allProducts.length }, ...categories].map(({ name, count }) => {
+                      const active = name ? sameCategory(category, name) : !category;
+                      return (
+                        <button
+                          key={name || 'all'}
+                          type="button"
+                          onClick={() => setCategory(name)}
+                          aria-pressed={active}
+                          className={`min-h-10 rounded-full px-4 text-sm font-semibold transition ${
+                            active ? 'bg-brand text-white' : 'border border-line bg-paper text-ink hover:border-brand hover:text-brand'
+                          }`}
+                        >
+                          {name || 'Toutes'} <span className={active ? 'text-white/80' : 'text-slate-500'}>({count})</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+
+                <div className="flex flex-wrap items-end gap-4">
+                  <div>
+                    <label htmlFor="catalogue-tri" className="text-xs font-bold tracking-wide text-slate-600 uppercase">
+                      Trier par
+                    </label>
+                    <select
+                      id="catalogue-tri"
+                      value={sort}
+                      onChange={(e) => setSort(e.target.value as typeof sort)}
+                      className="field mt-2.5 h-10 rounded-full py-0 pr-8 text-sm"
+                    >
+                      <option value="default">Pertinence</option>
+                      <option value="price-asc">Prix croissant</option>
+                      <option value="price-desc">Prix décroissant</option>
+                      <option value="rating">Meilleures notes</option>
+                    </select>
+                  </div>
+                  <label className="flex min-h-10 cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink">
+                    <input
+                      type="checkbox"
+                      checked={inStockOnly}
+                      onChange={(e) => setInStockOnly(e.target.checked)}
+                      className="h-5 w-5 rounded accent-brand"
+                    />
+                    En stock uniquement
+                  </label>
+                  {activeFilterCount > 0 && (
+                    <button type="button" onClick={() => { setCategory(''); setSort('default'); setInStockOnly(false); }} className="min-h-10 text-sm font-semibold text-brand underline-offset-4 hover:underline">
+                      Effacer les filtres
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
-        </header>
+        )}
 
-        {filteredProducts.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-200 bg-white py-16 text-center">
-            <p className="text-slate-600">Aucun produit ne correspond à votre recherche.</p>
+      <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 sm:pt-10">
+        {category && (
+          <div className="mb-5 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+            <span>Catégorie :</span>
             <button
               type="button"
-              onClick={() => setSearchTerm('')}
-              className="mt-4 text-sm font-semibold text-orange-600 hover:text-orange-700"
+              onClick={() => setCategory('')}
+              aria-label={`Retirer le filtre ${category}`}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-amber-400 px-3.5 font-semibold text-ink transition hover:bg-amber-300"
             >
+              {category}
+              <X className="h-3.5 w-3.5" />
+            </button>
+            <span className="text-slate-500">
+              {filteredProducts.length} produit{filteredProducts.length > 1 ? 's' : ''}
+            </span>
+          </div>
+        )}
+        {searchTerm && (
+          <p className="mb-5 text-sm text-slate-600 md:hidden">
+            <span className="font-semibold text-ink">{filteredProducts.length}</span> résultat{filteredProducts.length > 1 ? 's' : ''} pour « {searchTerm} »
+          </p>
+        )}
+
+        {filteredProducts.length === 0 ? (
+          <div className="flex animate-rise flex-col items-center rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-20 text-center">
+            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-sand">
+              <SearchX className="h-7 w-7 text-slate-500" strokeWidth={1.75} />
+            </span>
+            <p className="mt-5 text-lg font-semibold text-ink">Aucun produit ne correspond à votre recherche.</p>
+            <p className="mt-1 text-sm text-slate-500">Essayez un autre mot-clé ou une catégorie.</p>
+            <button type="button" onClick={resetFilters} className="btn btn-ink mt-6">
               Réinitialiser la recherche
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3 xl:grid-cols-4">
-            {filteredProducts.map((product) => {
-              const inStock = product.stock === undefined || product.stock > 0;
-              return (
-                <article
-                  key={product._id || product.id}
-                  className="group flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
-                >
-                  <button
-                    type="button"
-                    onClick={() => viewProductDetail(product)}
-                    className="relative h-64 w-full overflow-hidden rounded-t-2xl bg-slate-100 text-left sm:h-72 lg:h-80"
-                  >
-                    <div className="pointer-events-none absolute left-3 right-3 top-3 z-10 flex items-start justify-between gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide shadow-sm ${
-                          inStock
-                            ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/80'
-                            : 'bg-rose-50 text-rose-800 ring-1 ring-rose-200/80'
-                        }`}
-                      >
-                        {inStock ? 'En stock' : 'Rupture'}
-                      </span>
-                      {product.featured ? (
-                        <span className="rounded-full bg-orange-500 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white shadow-sm">
-                          Top vente
-                        </span>
-                      ) : null}
-                    </div>
-                    <ProductGallery product={product} variant="compact" />
-                  </button>
-
-                  <div className="flex flex-1 flex-col p-4 sm:p-5">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-orange-600/90">{product.category}</p>
-                    <h2 className="mt-1.5 min-h-[2.75rem] line-clamp-2 text-base font-semibold leading-snug text-slate-900">
-                      <button
-                        type="button"
-                        onClick={() => viewProductDetail(product)}
-                        className="text-left transition-colors hover:text-orange-600"
-                      >
-                        {product.name}
-                      </button>
-                    </h2>
-
-                    <div className="mt-2 flex items-center gap-2">
-                      <div className="flex items-center gap-0.5">
-                        {[0, 1, 2, 3, 4].map((i) => (
-                          <Star
-                            key={i}
-                            className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${
-                              i < Math.floor(product.rating) ? 'fill-amber-400 text-amber-400' : 'text-slate-200'
-                            }`}
-                          />
-                        ))}
-                      </div>
-                      <span className="text-xs font-medium tabular-nums text-slate-500">{product.rating.toFixed(1)}</span>
-                    </div>
-
-                    {product.description && (
-                      <p className="mt-2 line-clamp-2 flex-1 text-xs leading-relaxed text-slate-500">{product.description}</p>
-                    )}
-
-                    <div className="mt-4 border-t border-slate-100 pt-4">
-                      <p className="text-lg font-bold tabular-nums text-slate-900 sm:text-xl">
-                        {product.price.toLocaleString('fr-FR')}
-                        <span className="ml-1 text-sm font-semibold text-slate-600">FCFA</span>
-                      </p>
-
-                      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <button
-                          type="button"
-                          onClick={() => handleAddToCart(product)}
-                          disabled={!inStock}
-                          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-orange-500 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:bg-slate-300"
-                        >
-                          <ShoppingCart className="h-4 w-4 shrink-0" strokeWidth={2} />
-                          Panier
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleOrderClick(product)}
-                          disabled={!inStock}
-                          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <ShoppingBag className="h-4 w-4 shrink-0" strokeWidth={2} />
-                          Commander
-                        </button>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => viewProductDetail(product)}
-                        className="mt-2 w-full text-center text-xs font-semibold text-orange-600 transition hover:text-orange-700"
-                      >
-                        Voir la fiche détaillée
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+          <>
+          <div ref={gridTopRef} className="scroll-mt-40 grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-3 xl:grid-cols-4">
+            {pagination.pageItems.map((product, i) => (
+              <ProductCard
+                key={product._id || product.id}
+                product={product}
+                headingLevel="h2"
+                onView={viewProductDetail}
+                onAddToCart={handleAddToCart}
+                onOrder={handleOrderClick}
+                style={{ animationDelay: `${Math.min(i, 11) * 40}ms` }}
+              />
+            ))}
           </div>
-        )}
-
-        {showOrderForm && selectedProduct && (
-          <div className="fixed inset-0 z-[9999] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
-            <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-4 sm:max-h-[90vh] sm:rounded-2xl sm:p-6 relative z-[10000]">
-              <div className="mb-4 flex items-start justify-between gap-3">
-                <h2 className="min-w-0 text-lg font-bold leading-snug text-gray-800 sm:text-xl">
-                  Commander : {selectedProduct.name}
-                </h2>
-                <button type="button" onClick={() => setShowOrderForm(false)} className="shrink-0 rounded-lg p-2 text-gray-500 hover:bg-gray-100">
-                  <X className="h-5 w-5 sm:h-6 sm:w-6" />
-                </button>
-              </div>
-              <form onSubmit={handleOrderSubmit} className="space-y-3 sm:space-y-4">
-                <input name="customerName" value={formData.customerName} onChange={handleInputChange} required placeholder="Nom complet" className="w-full rounded-lg border px-3 py-2 text-sm" />
-                <input name="customerPhone" type="tel" value={formData.customerPhone} onChange={handleInputChange} required placeholder="Téléphone" className="w-full rounded-lg border px-3 py-2 text-sm" />
-                <input name="customerAddress" value={formData.customerAddress} onChange={handleInputChange} required placeholder="Adresse" className="w-full rounded-lg border px-3 py-2 text-sm" />
-                <div className="flex flex-col gap-2 pt-2 sm:flex-row">
-                  <button 
-                    type="submit" 
-                    disabled={isSubmitting}
-                    className="w-full rounded-xl bg-orange-500 py-2.5 text-sm font-semibold text-white hover:bg-orange-600 sm:flex-1 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>Envoi en cours...</span>
-                      </>
-                    ) : (
-                      <span>Confirmer</span>
-                    )}
-                  </button>
-                  <button 
-                    type="button" 
-                    onClick={() => setShowOrderForm(false)} 
-                    disabled={isSubmitting}
-                    className="w-full rounded-xl border py-2.5 text-sm font-semibold sm:flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    Annuler
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {showNotification && (
-          <div className="fixed left-3 right-3 top-20 z-[10001] flex items-start gap-3 rounded-xl border bg-white px-4 py-3 shadow-lg sm:left-auto sm:right-4 sm:max-w-sm">
-            <ShoppingBag className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
-            <div>
-              <p className="text-sm font-semibold text-slate-900">Commande envoyée</p>
-              <p className="text-xs text-slate-500">Nous vous recontactons très bientôt.</p>
-            </div>
-          </div>
-        )}
-
-        {showCartNotification && (
-          <div className="fixed left-3 right-3 top-20 z-[10001] flex items-start gap-3 rounded-xl border bg-white px-4 py-3 shadow-lg sm:left-auto sm:right-4 sm:max-w-sm">
-            <ShoppingCart className="mt-0.5 h-5 w-5 shrink-0 text-orange-600" />
-            <div>
-              <p className="text-sm font-semibold text-slate-900">Ajouté au panier</p>
-              <p className="text-xs text-slate-500">Ouvrez le panier pour finaliser.</p>
-            </div>
-          </div>
+          <Pagination
+            page={pagination.page}
+            pageCount={pagination.pageCount}
+            onChange={goToPage}
+            from={pagination.from}
+            to={pagination.to}
+            total={pagination.total}
+            className="mt-10 border-t border-line pt-8"
+          />
+          </>
         )}
       </div>
+
+      {showOrderForm && selectedProduct && (
+        <OrderModal
+          title={`Commander : ${selectedProduct.name}`}
+          summary={
+            <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-3">
+              <img src={selectedProduct.image} alt="" className="h-14 w-14 shrink-0 rounded-lg bg-sand object-cover" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-ink">{selectedProduct.name}</p>
+                <p className="eyebrow mt-1 text-[10px] text-slate-500">{selectedProduct.category}</p>
+              </div>
+              <Price value={selectedProduct.price} className="wide text-base font-bold text-ink" currencyClassName="text-slate-500" />
+            </div>
+          }
+          values={formData}
+          onChange={handleInputChange}
+          onSubmit={handleOrderSubmit}
+          onClose={() => setShowOrderForm(false)}
+          isSubmitting={isSubmitting}
+          submitLabel="Confirmer"
+          submitIcon={<Check className="h-[18px] w-[18px]" />}
+          error={orderError}
+        />
+      )}
+
+      {showNotification && (
+        <Toast icon={<ShoppingBag className="h-5 w-5" />} title="Commande envoyée" description="Nous vous recontactons très bientôt." />
+      )}
+
+      {showCartNotification && (
+        <Toast tone="brand" icon={<Check className="h-5 w-5" strokeWidth={2.5} />} title="Ajouté au panier" description="Ouvrez le panier pour finaliser." />
+      )}
     </div>
   );
 };

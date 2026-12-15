@@ -1,4 +1,4 @@
-import { useState, useEffect, type ReactNode } from 'react';
+import { useState, useEffect, lazy, Suspense, type ReactNode } from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import { productsAPI, type Product } from '../config/api';
 import { initMetaPixel, metaPixelEvents } from '../config/metaPixel';
@@ -8,15 +8,39 @@ import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { CategoriesSection } from './components/CategoriesSection';
 import { ProductsSection } from './components/ProductsSection';
+import { PromoBanner } from './components/PromoBanner';
+import { TestimonialsSection } from './components/TestimonialsSection';
 import { Footer } from './components/Footer';
 
 // Import des pages
-import { ProductsPage } from './pages/ProductsPage';
-import { ProductDetailPage } from './pages/ProductDetailPage';
-import { CartPage } from './pages/CartPage';
-import { ContactPage } from './pages/ContactPage';
-import { OrderConfirmationPage } from './pages/OrderConfirmationPage';
-import { CartProvider } from './context/CartContext';  
+
+// Pages secondaires chargées à la demande : l'accueil s'affiche plus vite
+const loadProductsPage = () => import('./pages/ProductsPage');
+const loadProductDetailPage = () => import('./pages/ProductDetailPage');
+const loadCartPage = () => import('./pages/CartPage');
+const loadContactPage = () => import('./pages/ContactPage');
+const ProductsPage = lazy(() => loadProductsPage().then((m) => ({ default: m.ProductsPage })));
+const ProductDetailPage = lazy(() => loadProductDetailPage().then((m) => ({ default: m.ProductDetailPage })));
+const CartPage = lazy(() => loadCartPage().then((m) => ({ default: m.CartPage })));
+const ContactPage = lazy(() => loadContactPage().then((m) => ({ default: m.ContactPage })));
+const OrderConfirmationPage = lazy(() => import('./pages/OrderConfirmationPage').then((m) => ({ default: m.OrderConfirmationPage })));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
+
+/** Précharge les pages les plus visitées quand le navigateur est inactif. */
+function prefetchPages() {
+  const run = () => {
+    loadProductsPage();
+    loadProductDetailPage();
+    loadCartPage();
+    loadContactPage();
+  };
+  const w = window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number };
+  if (w.requestIdleCallback) w.requestIdleCallback(run, { timeout: 4000 });
+  else window.setTimeout(run, 2500);
+}
+import { usePageTitle } from './hooks/usePageTitle';
+import { CartProvider } from './context/CartContext';
+import { PageLoader } from './components/ui/primitives';
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -26,19 +50,33 @@ interface AppLayoutProps {
 
 function AppLayout({
   children,
-  mainClass = 'bg-slate-50',
+  mainClass = 'bg-paper',
   showFooter = false,
 }: AppLayoutProps) {
   return (
-    <div className="flex min-h-screen w-full flex-col overflow-x-hidden bg-white">
+    <div className="flex min-h-dvh w-full flex-col overflow-x-clip bg-paper">
       <Header />
-      <main className={`min-w-0 w-full flex-1 pt-20 sm:pt-24 ${mainClass}`}>{children}</main>
+      <main
+        className={`w-full min-w-0 flex-1 pt-[calc(6rem+env(safe-area-inset-top))] sm:pt-[calc(6.75rem+env(safe-area-inset-top))] ${mainClass}`}
+      >
+        {children}
+      </main>
       {showFooter && <Footer />}
     </div>
   );
 }
 
+// Remonte en haut de page à chaque changement de route
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+  }, [pathname]);
+  return null;
+}
+
 function HomePage() {
+  usePageTitle('', 'Quincaillerie Aldjana à Dakar : outillage, perceuses, postes à souder et matériaux de construction. Livraison 24h Express au Sénégal.');
   const [products, setProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -74,22 +112,13 @@ function HomePage() {
     loadProducts();
   }, []);
 
-  if (isLoading && products.length === 0) {
-    return (
-      <div className="flex min-h-[calc(100vh-5rem)] items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <div className="h-12 w-12 animate-spin rounded-full border-4 border-orange-500 border-t-transparent" />
-          <p className="text-gray-600">Chargement des produits...</p>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <>
-      <HeroSection />
-      <CategoriesSection />
-      <ProductsSection allProducts={products} />
+      <HeroSection products={products} />
+      <CategoriesSection products={products} isLoading={isLoading} />
+      <PromoBanner products={products} />
+      <ProductsSection allProducts={products} isLoading={isLoading} />
+      <TestimonialsSection />
     </>
   );
 }
@@ -97,11 +126,13 @@ function HomePage() {
 export default function App() {
   const location = useLocation();
   const showFooter = !['/products', '/product', '/cart', '/order-confirmation'].some(path => location.pathname.startsWith(path));
-  const mainClass = location.pathname === '/cart' || location.pathname === '/contact' || location.pathname === '/order-confirmation' ? 'bg-white' : 'bg-slate-50';
+  const mainClass = 'bg-paper';
 
   // Initialiser Meta Pixel au montage du composant
   useEffect(() => {
     initMetaPixel();
+    if (document.readyState === 'complete') prefetchPages();
+    else window.addEventListener('load', prefetchPages, { once: true });
   }, []);
 
   // Tracker PageView à chaque changement de route
@@ -111,7 +142,9 @@ export default function App() {
 
   return (
     <CartProvider>
+      <ScrollToTop />
       <AppLayout mainClass={mainClass} showFooter={showFooter}>
+        <Suspense fallback={<PageLoader label="Chargement..." />}>
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/products" element={<ProductsPage />} />
@@ -119,7 +152,9 @@ export default function App() {
           <Route path="/cart" element={<CartPage />} />
           <Route path="/contact" element={<ContactPage />} />
           <Route path="/order-confirmation" element={<OrderConfirmationPage />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
+        </Suspense>
       </AppLayout>
     </CartProvider>
   );

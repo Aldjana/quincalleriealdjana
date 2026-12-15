@@ -2,9 +2,28 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#121826" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Polices chargées sans bloquer l'affichage -->
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500&display=swap" /></noscript>
+    <!-- Image principale de l'accueil préchargée (uniquement sur l'accueil) -->
+    <script>
+      if (location.pathname === '/') {
+        var hero = document.createElement('link');
+        hero.rel = 'preload';
+        hero.as = 'image';
+        hero.href = 'https://etablissements-debibie.fr/wp-content/uploads/2023/06/Quincaillerie.jpg';
+        hero.setAttribute('fetchpriority', 'high');
+        document.head.appendChild(hero);
+      }
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Quincaillerie Aldjana </title>
+    <title>Quincaillerie Aldjana — Outillage et matériaux de construction</title>
     <meta name="description" content="Quincaillerie Aldjana - Tout pour vos travaux et projets de construction" />
     
     <!-- Open Graph / Facebook & Instagram -->
@@ -12,7 +31,28 @@
     <meta property="og:url" content="https://quincailleriealdjana.vercel.app/" />
     <meta property="og:title" content="Quincaillerie Aldjana - L'excellence depuis 2010" />
     <meta property="og:description" content="Découvrez notre large gamme de produits de quincaillerie de qualité. Outils électriques, matériaux de construction et plus encore !" />
-    <meta property="og:image" content="https://etablissements-debibie.fr/wp-content/uploads/2023/06/Quincaillerie.jpg" />
+    <meta property="og:image" content="https://quincailleriealdjana.vercel.app/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="731" />
+    <meta property="og:locale" content="fr_SN" />
+    <meta property="og:site_name" content="Quincaillerie Aldjana" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://quincailleriealdjana.vercel.app/" />
+
+    <!-- Données structurées : commerce local (Google) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "HardwareStore",
+        "name": "Quincaillerie Aldjana",
+        "url": "https://quincailleriealdjana.vercel.app/",
+        "image": "https://quincailleriealdjana.vercel.app/og-image.jpg",
+        "telephone": "+221776981453",
+        "address": { "@type": "PostalAddress", "addressLocality": "Dakar", "addressCountry": "SN" },
+        "currenciesAccepted": "XOF",
+        "sameAs": ["https://www.tiktok.com/@quincalleriegeneral1"]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

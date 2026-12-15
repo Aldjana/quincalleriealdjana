@@ -1,4 +1,19 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
+export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
+
+/** En-tête d'authentification admin (jeton reçu à la connexion). */
+export const authHeaders = (): Record<string, string> => {
+  const token = localStorage.getItem('adminToken');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
+/** Session admin expirée ou invalide : on prévient l'application pour revenir à l'écran de connexion. */
+export const ADMIN_UNAUTHORIZED_EVENT = 'admin:unauthorized';
+const checkAuth = (response: Response) => {
+  if (response.status === 401) {
+    window.dispatchEvent(new Event(ADMIN_UNAUTHORIZED_EVENT));
+    throw new Error('Votre session a expiré. Veuillez vous reconnecter.');
+  }
+};
 
 export interface Product {
   _id?: string;
@@ -30,9 +45,10 @@ export const productsAPI = {
   create: async (product: Omit<Product, '_id' | 'id'>): Promise<Product> => {
     const response = await fetch(`${API_BASE_URL}/api/products`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify(product),
     });
+    checkAuth(response);
     if (!response.ok) {
       const errorData = await response.json().catch(() => null);
       throw new Error(errorData?.error || errorData?.message || 'Erreur lors de la création du produit');
@@ -43,9 +59,10 @@ export const productsAPI = {
   update: async (id: string, product: Partial<Product>): Promise<Product> => {
     const response = await fetch(`${API_BASE_URL}/api/products/${id}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify(product),
     });
+    checkAuth(response);
     if (!response.ok) {
       const errorData = await response.json().catch(() => null);
       throw new Error(errorData?.error || errorData?.message || 'Erreur lors de la mise à jour du produit');
@@ -56,7 +73,9 @@ export const productsAPI = {
   delete: async (id: string): Promise<void> => {
     const response = await fetch(`${API_BASE_URL}/api/products/${id}`, {
       method: 'DELETE',
+      headers: authHeaders(),
     });
+    checkAuth(response);
     if (!response.ok) {
       const errorData = await response.json().catch(() => null);
       throw new Error(errorData?.error || errorData?.message || 'Erreur lors de la suppression du produit');
