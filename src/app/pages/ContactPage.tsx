@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Phone, MapPin, Clock, Send, Star, CheckCircle2, X, AlertCircle, Loader2 } from 'lucide-react';
 import { sendShopMessage, ShopMessageError } from '../../config/shopMessages';
+import { messagesAPI } from '../../config/api';
 import { TestimonialsSection } from '../components/TestimonialsSection';
 import { usePageTitle } from '../hooks/usePageTitle';
 
@@ -36,6 +37,16 @@ export const ContactPage = () => {
         address: formData.address,
         details: `Note : ${'★'.repeat(formData.rating)}${'☆'.repeat(5 - formData.rating)} (${formData.rating}/5 — ${ratingLabels[formData.rating]})\n\nMessage :\n${formData.message}`,
         honeypot,
+        // Aussi enregistré dans l'admin (onglet Messages)
+        save: () =>
+          messagesAPI.send({
+            name: formData.name.trim(),
+            phone: formData.phone.trim(),
+            subject: `Avis ${formData.rating}/5 — ${ratingLabels[formData.rating]}`,
+            message: formData.address.trim()
+              ? `${formData.message.trim()}\n\nAdresse : ${formData.address.trim()}`
+              : formData.message.trim(),
+          }),
       });
 
       // Réinitialiser le formulaire après envoi

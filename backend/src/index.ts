@@ -6,6 +6,8 @@ import { fileURLToPath } from 'url';
 import productsRouter from './routes/products.js';
 import authRouter from './routes/auth.js';
 import uploadRouter from './routes/upload.js';
+import ordersRouter from './routes/orders.js';
+import messagesRouter from './routes/messages.js';
 import { connectDatabase, getStorageMode } from './db/connection.js';
 
 dotenv.config();
@@ -45,6 +47,8 @@ app.use('/images', express.static(path.join(__dirname, '../public/images')));
 app.use('/api/products', productsRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/upload', uploadRouter);
+app.use('/api/orders', ordersRouter);
+app.use('/api/messages', messagesRouter);
 
 app.get('/', (_req, res) => {
   res.json({

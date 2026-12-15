@@ -24,6 +24,7 @@ const ProductDetailPage = lazy(() => loadProductDetailPage().then((m) => ({ defa
 const CartPage = lazy(() => loadCartPage().then((m) => ({ default: m.CartPage })));
 const ContactPage = lazy(() => loadContactPage().then((m) => ({ default: m.ContactPage })));
 const OrderConfirmationPage = lazy(() => import('./pages/OrderConfirmationPage').then((m) => ({ default: m.OrderConfirmationPage })));
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage })));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
 
 /** Précharge les pages les plus visitées quand le navigateur est inactif. */
@@ -135,6 +136,17 @@ export default function App() {
     else window.addEventListener('load', prefetchPages, { once: true });
   }, []);
 
+  // Meta Pixel : clics vers WhatsApp et le téléphone, où qu'ils soient sur le site
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const link = (e.target as Element | null)?.closest?.('a[href]');
+      const href = link?.getAttribute('href') ?? '';
+      if (href.startsWith('https://wa.me/') || href.startsWith('tel:')) metaPixelEvents.contact();
+    };
+    document.addEventListener('click', onClick);
+    return () => document.removeEventListener('click', onClick);
+  }, []);
+
   // Tracker PageView à chaque changement de route
   useEffect(() => {
     metaPixelEvents.pageView();
@@ -152,6 +164,7 @@ export default function App() {
           <Route path="/cart" element={<CartPage />} />
           <Route path="/contact" element={<ContactPage />} />
           <Route path="/order-confirmation" element={<OrderConfirmationPage />} />
+          <Route path="/confidentialite" element={<PrivacyPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
         </Suspense>

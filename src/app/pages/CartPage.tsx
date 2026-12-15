@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShoppingBag, Plus, Minus, Trash2, ArrowLeft, ArrowRight, CreditCard, Check, Info } from 'lucide-react';
-import emailjs from '@emailjs/browser';
-import { EMAILJS_CONFIG } from '../../config/emailjs';
 import { metaPixelEvents } from '../../config/metaPixel';
+import { OrderRejectedError, submitOrder } from '../../services/orders';
 import { productsAPI, ProductNotFoundError } from '../../config/api';
 import { useCart } from '../context/CartContext';
 import { OrderModal } from '../components/ui/OrderModal';
@@ -67,67 +66,28 @@ export const CartPage = () => {
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (cart.length === 0 || isSubmitting) return;
     setIsSubmitting(true);
     setOrderError('');
-    
+
     try {
-      // Générer un ID de commande unique pour la déduplication
-      const orderId = `ORD-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-      
-      // Préparer les détails de la commande pour l'email
-      const orderDetails = cart.map(item => 
-        `${item.name} - Quantité: ${item.quantity} - Prix: ${item.price.toLocaleString()} FCFA - Total: ${(item.price * item.quantity).toLocaleString()} FCFA`
-      ).join('\n');
-      
-      const emailParams = {
-        customer_name: formData.customerName,
-        customer_phone: formData.customerPhone,
-        customer_address: formData.customerAddress,
-        order_details: orderDetails,
-        total_amount: getTotalPrice().toLocaleString(),
-        order_date: new Date().toLocaleDateString('fr-FR'),
-        to_email: EMAILJS_CONFIG.TO_EMAIL
-      };
-      
-      // Envoyer l'email via EmailJS
-      await emailjs.send(
-        EMAILJS_CONFIG.SERVICE_ID,
-        EMAILJS_CONFIG.TEMPLATE_ID,
-        emailParams,
-        EMAILJS_CONFIG.PUBLIC_KEY
+      // Enregistrée sur le serveur (visible dans l'admin) + email à la boutique
+      const order = await submitOrder(
+        formData,
+        cart.map((item) => ({ product: item, quantity: item.quantity }))
       );
-      
-      // Marquer que Purchase a été tracké pour éviter les doublons
-      sessionStorage.setItem('purchase_tracked', 'true');
-      
-      // Envoyer l'événement Purchase à Meta Pixel
-      const totalAmount = getTotalPrice();
-      metaPixelEvents.purchase(totalAmount, orderId);
-      
       setShowNotification(true);
       setShowOrderForm(false);
       setTimeout(() => setShowNotification(false), 3000);
-
       clearCart();
-      
-      // Rediriger vers la page de confirmation
-      navigate('/order-confirmation');
-      
+      navigate('/order-confirmation', { state: { order } });
     } catch (error) {
-      console.error('Erreur détaillée lors de l\'envoi de l\'email:', error);
-      
-      // Afficher des détails sur l'erreur
-      if (error instanceof Error) {
-        console.error('Message d\'erreur:', error.message);
-        console.error('Stack trace:', error.stack);
-      }
-      
-      // Vérifier si c'est une erreur EmailJS spécifique
-      if (typeof error === 'object' && error !== null) {
-        console.error('Détails de l\'erreur EmailJS:', JSON.stringify(error, null, 2));
-      }
-      
-      setOrderError(`Erreur lors de l'envoi de la commande: ${error instanceof Error ? error.message : 'Erreur inconnue'}. Veuillez réessayer.`);
+      console.error("Erreur lors de l'envoi de la commande :", error);
+      setOrderError(
+        error instanceof OrderRejectedError
+          ? error.message
+          : "La commande n'a pas pu être envoyée. Vérifiez votre connexion et réessayez, ou commandez sur WhatsApp au 77 698 14 53."
+      );
     } finally {
       setIsSubmitting(false);
     }

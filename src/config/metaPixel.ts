@@ -17,7 +17,7 @@ export const META_PIXEL_CONFIG = {
 
 // Types pour les événements Meta Pixel
 export interface MetaPixelEvent {
-  eventName: 'PageView' | 'ViewContent' | 'AddToCart' | 'InitiateCheckout' | 'Purchase';
+  eventName: 'PageView' | 'ViewContent' | 'AddToCart' | 'InitiateCheckout' | 'Purchase' | 'Contact';
   parameters?: {
     value?: number;
     currency?: string;
@@ -102,8 +102,8 @@ export const trackMetaPixelEvent = ({ eventName, parameters }: MetaPixelEvent) =
   };
   
   // Utiliser les événements standards Meta Pixel pour la production
-  if (eventName === 'PageView') {
-    window.fbq('track', 'PageView');
+  if (eventName === 'PageView' || (eventName === 'Contact' && !parameters)) {
+    window.fbq('track', eventName);
   } else {
     window.fbq('track', eventName, eventParameters);
   }
@@ -148,6 +148,11 @@ export const metaPixelEvents = {
         num_items: numItems
       }
     });
+  },
+
+  // Clic vers WhatsApp ou le téléphone : beaucoup de commandes passent par là
+  contact: () => {
+    trackMetaPixelEvent({ eventName: 'Contact' });
   },
 
   purchase: (totalValue: number, orderId: string) => {

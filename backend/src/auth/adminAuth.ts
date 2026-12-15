@@ -18,7 +18,9 @@ export function getAdminCredentials() {
 }
 
 function getSecret(): string | null {
-  if (process.env.ADMIN_TOKEN_SECRET) return process.env.ADMIN_TOKEN_SECRET;
+  // ADMIN_TOKEN_SECRET, ou JWT_SECRET (nom utilisé par l'ancienne configuration Render)
+  const configured = process.env.ADMIN_TOKEN_SECRET || process.env.JWT_SECRET;
+  if (configured) return configured;
   const creds = getAdminCredentials();
   if (!creds) return null;
   // Secret dérivé des identifiants : changer le mot de passe invalide tous les jetons existants

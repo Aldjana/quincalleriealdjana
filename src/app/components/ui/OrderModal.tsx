@@ -139,6 +139,12 @@ export const OrderModal = ({
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
               Notre équipe vous rappelle pour confirmer la commande.
             </p>
+            <p className="text-center text-[11px] text-slate-500">
+              Vos coordonnées servent uniquement à traiter la commande.{' '}
+              <a href="/confidentialite" target="_blank" rel="noopener" className="underline underline-offset-2 hover:text-ink">
+                Confidentialité
+              </a>
+            </p>
           </form>
         </div>
       </div>

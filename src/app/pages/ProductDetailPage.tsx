@@ -16,8 +16,6 @@ import {
   Tag,
   Boxes,
 } from 'lucide-react';
-import emailjs from '@emailjs/browser';
-import { EMAILJS_CONFIG } from '../../config/emailjs';
 import { productsAPI, ProductNotFoundError, type Product } from '../../config/api';
 import { metaPixelEvents } from '../../config/metaPixel';
 import { ProductGallery } from '../components/ProductGallery';
@@ -27,6 +25,7 @@ import { WhatsAppIcon } from '../components/ui/BrandIcons';
 import { PageLoader, Price, Stars, Toast } from '../components/ui/primitives';
 import { useCart } from '../context/CartContext';
 import { usePageTitle } from '../hooks/usePageTitle';
+import { OrderRejectedError, submitOrder } from '../../services/orders';
 import { getProductMainImage } from '../../utils/productImages';
 import { sameCategory } from '../../utils/categories';
 
@@ -194,6 +193,7 @@ export const ProductDetailPage = () => {
   };
 
   const handleOrderClick = () => {
+    if (selectedProduct) metaPixelEvents.initiateCheckout(selectedProduct.price * quantity, quantity);
     setShowOrderForm(true);
     setOrderError('');
     setFormData({ customerName: '', customerPhone: '', customerAddress: '' });
@@ -217,47 +217,25 @@ export const ProductDetailPage = () => {
 
   const handleOrderSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedProduct) return;
+    if (!selectedProduct || isSubmitting) return;
     setIsSubmitting(true);
     setOrderError('');
 
     try {
-      // Générer un ID de commande unique pour la déduplication
-      const orderId = `ORD-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-
-      const orderDetails = `${selectedProduct.name} x${quantity} - Prix unitaire: ${selectedProduct.price.toLocaleString()} FCFA - Sous-total: ${total.toLocaleString()} FCFA`;
-
-      await emailjs.send(
-        EMAILJS_CONFIG.SERVICE_ID,
-        EMAILJS_CONFIG.TEMPLATE_ID,
-        {
-          customer_name: formData.customerName,
-          customer_phone: formData.customerPhone,
-          customer_address: formData.customerAddress,
-          order_details: orderDetails,
-          total_amount: total.toLocaleString(),
-          order_date: new Date().toLocaleDateString('fr-FR'),
-          to_email: EMAILJS_CONFIG.TO_EMAIL,
-        },
-        EMAILJS_CONFIG.PUBLIC_KEY
-      );
-
-      // Marquer que Purchase a été tracké pour éviter les doublons
-      sessionStorage.setItem('purchase_tracked', 'true');
-
-      // Envoyer l'événement Purchase à Meta Pixel
-      metaPixelEvents.purchase(total, orderId);
-
+      // Enregistrée sur le serveur (visible dans l'admin) + email à la boutique
+      const order = await submitOrder(formData, [{ product: selectedProduct, quantity }]);
       setShowOrderForm(false);
       setShowNotification(true);
       setFormData({ customerName: '', customerPhone: '', customerAddress: '' });
       setTimeout(() => setShowNotification(false), 3000);
-
-      // Rediriger vers la page de confirmation
-      navigate('/order-confirmation');
+      navigate('/order-confirmation', { state: { order } });
     } catch (error) {
-      console.error("Erreur lors de l'envoi de l'email:", error);
-      setOrderError("Erreur lors de l'envoi de la commande. Veuillez réessayer.");
+      console.error("Erreur lors de l'envoi de la commande :", error);
+      setOrderError(
+        error instanceof OrderRejectedError
+          ? error.message
+          : "Erreur lors de l'envoi de la commande. Veuillez réessayer, ou commandez sur WhatsApp."
+      );
     } finally {
       setIsSubmitting(false);
     }

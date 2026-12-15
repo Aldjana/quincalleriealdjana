@@ -1,11 +1,14 @@
 import { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Check, ShoppingBag, Home, PhoneCall } from 'lucide-react';
 import { usePageTitle } from '../hooks/usePageTitle';
+import type { PlacedOrder } from '../../services/orders';
 
 export const OrderConfirmationPage = () => {
   usePageTitle('Commande confirmée');
   const navigate = useNavigate();
+  // Commande transmise par la page précédente (absente si la page est ouverte directement)
+  const order = (useLocation().state as { order?: PlacedOrder } | null)?.order;
 
   useEffect(() => {
     // Empêcher le tracking de Purchase au rechargement de la page
@@ -31,12 +34,42 @@ export const OrderConfirmationPage = () => {
             <p className="eyebrow relative mt-7 text-emerald-400">Commande reçue</p>
             <h1 className="display relative mt-3 text-[2.2rem] sm:text-[2.8rem]">Commande confirmée</h1>
             <p className="relative mx-auto mt-4 max-w-sm text-[15px] leading-relaxed text-white/65">
-              Merci pour votre commande ! Nous avons bien reçu votre demande.
+              Merci{order?.customerName ? ` ${order.customerName}` : ''} pour votre commande ! Nous avons bien reçu votre demande.
             </p>
+            {order && (
+              <p className="relative mt-5 inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 font-mono text-sm tracking-wide">
+                N° <span className="font-semibold text-white">{order.orderNumber}</span>
+              </p>
+            )}
           </div>
           <div className="ruler bg-ink text-white/10" />
 
           <div className="p-6 sm:p-10">
+            {order && order.items.length > 0 && (
+              <div className="mb-6 overflow-hidden rounded-2xl border border-line">
+                <h2 className="eyebrow border-b border-line bg-paper px-5 py-3 text-[11px] text-slate-500">Récapitulatif</h2>
+                <ul className="divide-y divide-line">
+                  {order.items.map((item, i) => (
+                    <li key={`${item.name}-${i}`} className="flex items-center gap-3 px-5 py-3 text-sm">
+                      {item.image && <img src={item.image} alt="" className="h-11 w-11 shrink-0 rounded-lg bg-sand object-cover" />}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium text-ink">{item.name}</span>
+                        <span className="text-xs text-slate-500">
+                          {item.quantity} × {item.price.toLocaleString('fr-FR')} FCFA
+                        </span>
+                      </span>
+                      <span className="font-semibold whitespace-nowrap text-ink tabular-nums">
+                        {(item.price * item.quantity).toLocaleString('fr-FR')} FCFA
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="flex justify-between border-t border-line bg-paper px-5 py-3.5 text-[15px] font-bold text-ink">
+                  <span>Total</span>
+                  <span className="tabular-nums">{order.total.toLocaleString('fr-FR')} FCFA</span>
+                </p>
+              </div>
+            )}
             <div className="flex items-start gap-4 rounded-2xl border border-line bg-paper p-5">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand text-white">
                 <PhoneCall className="h-5 w-5" />

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Shield, Truck, HeadphonesIcon, Award, Clock, Phone, Mail, MapPin, ArrowRight, Loader2, CheckCircle2 } from 'lucide-react';
 import { sendShopMessage, ShopMessageError } from '../../config/shopMessages';
 import { FacebookIcon, InstagramIcon, TikTokIcon, WhatsAppIcon } from './ui/BrandIcons';
@@ -252,7 +253,12 @@ export const Footer = () => {
       {/* Bas de page */}
       <div className="ruler text-white/10" />
       <div className="mx-auto flex max-w-7xl flex-col items-center gap-2 px-4 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center sm:flex-row sm:justify-between sm:px-6 sm:text-left">
-        <p className="text-xs text-white/65">&copy; 2026 Quincaillerie Aldjana - Tous droits réservés</p>
+        <p className="text-xs text-white/65">
+          &copy; {new Date().getFullYear()} Quincaillerie Aldjana - Tous droits réservés ·{' '}
+          <Link to="/confidentialite" className="underline-offset-4 hover:text-white hover:underline">
+            Confidentialité
+          </Link>
+        </p>
         <p className="font-mono text-[10px] tracking-[0.2em] text-white/60 uppercase">Dakar · Sénégal</p>
       </div>
     </footer>

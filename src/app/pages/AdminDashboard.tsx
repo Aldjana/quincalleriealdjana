@@ -21,6 +21,8 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  ShoppingBag,
+  MessageSquare,
 } from 'lucide-react';
 import {
   PieChart,
@@ -37,7 +39,9 @@ import {
   Cell,
 } from 'recharts';
 import { Link } from 'react-router-dom';
-import { productsAPI, type Product } from '../../config/api';
+import { ApiError, messagesAPI, ordersAPI, productsAPI, type ContactMessage, type Order, type OrderStatus, type Product } from '../../config/api';
+import { AdminOrders } from '../admin/AdminOrders';
+import { AdminMessages } from '../admin/AdminMessages';
 import { LocalImagePicker } from '../components/LocalImagePicker';
 import { BrandMark } from '../components/ui/BrandMark';
 import { Pagination, usePagination } from '../components/ui/Pagination';
@@ -50,7 +54,7 @@ interface AdminDashboardProps {
   onLogout: () => void;
 }
 
-type Tab = 'overview' | 'products' | 'add';
+type Tab = 'overview' | 'orders' | 'messages' | 'products' | 'add';
 
 const COLORS = ['#3b6ea8', '#121826', '#8fb3d9', '#94a3b8', '#27496f', '#cbd5e1'];
 
@@ -75,6 +79,11 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [visibilityFilter, setVisibilityFilter] = useState<VisibilityFilter>('all');
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [messages, setMessages] = useState<ContactMessage[]>([]);
+  const [inboxLoading, setInboxLoading] = useState(true);
+  // 503 = MongoDB injoignable : commandes et messages ne sont alors stockés nulle part côté serveur
+  const [inboxUnavailable, setInboxUnavailable] = useState(false);
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
   const [formData, setFormData] = useState({
     name: '',
@@ -89,7 +98,65 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
 
   useEffect(() => {
     loadProducts();
+    loadInbox();
   }, []);
+
+  // Commandes et messages reçus depuis la boutique
+  const loadInbox = async () => {
+    setInboxLoading(true);
+    const [o, m] = await Promise.allSettled([ordersAPI.list(), messagesAPI.list()]);
+    if (o.status === 'fulfilled') setOrders(o.value);
+    if (m.status === 'fulfilled') setMessages(m.value);
+    const failures = [o, m].filter((r): r is PromiseRejectedResult => r.status === 'rejected').map((r) => r.reason);
+    setInboxUnavailable(failures.some((e) => e instanceof ApiError && e.status === 503));
+    setInboxLoading(false);
+  };
+
+  const handleOrderUpdate = async (id: string, data: { status?: OrderStatus; adminNote?: string }) => {
+    try {
+      const updated = await ordersAPI.update(id, data);
+      setOrders((prev) => prev.map((o) => (o._id === id ? updated : o)));
+      setMessage(data.status ? 'Statut de la commande mis à jour' : 'Note enregistrée');
+      setTimeout(() => setMessage(''), 2500);
+    } catch (err) {
+      setMessage(err instanceof Error ? `Erreur : ${err.message}` : 'Erreur lors de la mise à jour');
+    }
+  };
+
+  const handleOrderDelete = async (id: string) => {
+    try {
+      await ordersAPI.remove(id);
+      setOrders((prev) => prev.filter((o) => o._id !== id));
+      setMessage('Commande supprimée');
+      setTimeout(() => setMessage(''), 2500);
+    } catch (err) {
+      setMessage(err instanceof Error ? `Erreur : ${err.message}` : 'Erreur lors de la suppression');
+    }
+  };
+
+  const handleMessageRead = async (id: string, read: boolean) => {
+    setMessages((prev) => prev.map((m) => (m._id === id ? { ...m, read } : m)));
+    try {
+      await messagesAPI.markRead(id, read);
+    } catch (err) {
+      setMessages((prev) => prev.map((m) => (m._id === id ? { ...m, read: !read } : m)));
+      setMessage(err instanceof Error ? `Erreur : ${err.message}` : 'Erreur lors de la mise à jour');
+    }
+  };
+
+  const handleMessageDelete = async (id: string) => {
+    try {
+      await messagesAPI.remove(id);
+      setMessages((prev) => prev.filter((m) => m._id !== id));
+      setMessage('Message supprimé');
+      setTimeout(() => setMessage(''), 2500);
+    } catch (err) {
+      setMessage(err instanceof Error ? `Erreur : ${err.message}` : 'Erreur lors de la suppression');
+    }
+  };
+
+  const newOrdersCount = orders.filter((o) => o.status === 'nouvelle').length;
+  const unreadCount = messages.filter((m) => !m.read).length;
 
   const loadProducts = async () => {
     try {
@@ -302,6 +369,8 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
 
   const navItems: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'overview', label: 'Vue d\'ensemble', icon: <LayoutDashboard className="h-4.5 w-4.5" /> },
+    { id: 'orders', label: 'Commandes', icon: <ShoppingBag className="h-4.5 w-4.5" /> },
+    { id: 'messages', label: 'Messages', icon: <MessageSquare className="h-4.5 w-4.5" /> },
     { id: 'products', label: 'Produits', icon: <Package className="h-4.5 w-4.5" /> },
     { id: 'add', label: 'Ajouter', icon: <Plus className="h-4.5 w-4.5" /> },
   ];
@@ -387,6 +456,16 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
                     {products.length}
                   </span>
                 )}
+                {item.id === 'orders' && newOrdersCount > 0 && (
+                  <span className="ml-auto rounded-md bg-amber-400 px-2 py-0.5 font-mono text-[11px] font-bold text-ink" aria-label={`${newOrdersCount} nouvelles`}>
+                    {newOrdersCount}
+                  </span>
+                )}
+                {item.id === 'messages' && unreadCount > 0 && (
+                  <span className="ml-auto rounded-md bg-brand px-2 py-0.5 font-mono text-[11px] font-bold text-white" aria-label={`${unreadCount} non lus`}>
+                    {unreadCount}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -429,6 +508,8 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
                 <p className="eyebrow hidden text-[10px] text-slate-500 sm:block">{today}</p>
                 <h1 className="wide truncate text-lg font-bold text-ink sm:mt-1 sm:text-2xl">
                   {activeTab === 'overview' && 'Tableau de bord'}
+                  {activeTab === 'orders' && 'Commandes'}
+                  {activeTab === 'messages' && 'Messages'}
                   {activeTab === 'products' && 'Gestion des produits'}
                   {activeTab === 'add' && 'Nouveau produit'}
                 </h1>
@@ -438,12 +519,15 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
             <div className="flex items-center gap-2 sm:gap-3">
               <button
                 type="button"
-                onClick={loadProducts}
-                disabled={loading}
+                onClick={() => {
+                  loadProducts();
+                  loadInbox();
+                }}
+                disabled={loading || inboxLoading}
                 aria-label="Actualiser"
                 className="btn btn-outline h-11 px-3 sm:px-4"
               >
-                <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`h-4 w-4 ${loading || inboxLoading ? 'animate-spin' : ''}`} />
                 <span className="hidden sm:inline">Actualiser</span>
               </button>
               <div className="hidden items-center gap-3 rounded-lg border border-line bg-white py-1.5 pr-4 pl-1.5 md:flex">
@@ -616,6 +700,20 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
                 </div>
               </div>
             </div>
+          )}
+
+          {activeTab === 'orders' && (
+            <AdminOrders orders={orders} loading={inboxLoading} unavailable={inboxUnavailable} onUpdate={handleOrderUpdate} onDelete={handleOrderDelete} />
+          )}
+
+          {activeTab === 'messages' && (
+            <AdminMessages
+              messages={messages}
+              loading={inboxLoading}
+              unavailable={inboxUnavailable}
+              onMarkRead={handleMessageRead}
+              onDelete={handleMessageDelete}
+            />
           )}
 
           {/* Products */}
