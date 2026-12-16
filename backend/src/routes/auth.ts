@@ -1,5 +1,5 @@
 import express from 'express';
-import { createAdminToken, getAdminCredentials, readToken, safeEqual, verifyAdminToken } from '../auth/adminAuth.js';
+import { createAdminToken, getAdminCredentials, readToken, safeEqual, verifyAdminToken, SESSION_COOKIE, isAllowedOrigin } from '../auth/adminAuth.js';
 
 const router = express.Router();
 
@@ -8,10 +8,29 @@ const WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 10;
 const attempts = new Map<string, { count: number; reset: number }>();
 
-router.post('/login', (req, res) => {
+function rejectUntrustedOrigin(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const origin = req.get('Origin');
+  if (origin && !isAllowedOrigin(origin)) {
+    return res.status(403).json({ success: false, message: 'Origine non autorisée' });
+  }
+  next();
+}
+
+router.post('/login', rejectUntrustedOrigin, (req, res) => {
   const ip = req.ip || 'unknown';
   const now = Date.now();
   const entry = attempts.get(ip);
+  // Nettoyage périodique pour que les IPs expirées ne restent pas en mémoire.
+  if (attempts.size > 1000) {
+    for (const [key, value] of attempts) {
+      if (value.reset <= now) attempts.delete(key);
+    }
+    while (attempts.size > 5000) {
+      const oldestKey = attempts.keys().next().value;
+      if (oldestKey === undefined) break;
+      attempts.delete(oldestKey);
+    }
+  }
   if (entry && entry.reset > now && entry.count >= MAX_ATTEMPTS) {
     return res.status(429).json({ success: false, message: 'Trop de tentatives. Réessayez dans quelques minutes.' });
   }
@@ -32,7 +51,17 @@ router.post('/login', (req, res) => {
 
   if (ok) {
     attempts.delete(ip);
-    return res.json({ success: true, token: createAdminToken() });
+    const token = createAdminToken();
+    if (!token) return res.status(503).json({ success: false, message: 'Session admin indisponible.' });
+    const secure = req.secure;
+    res.cookie(SESSION_COOKIE, token, {
+      httpOnly: true,
+      secure,
+      sameSite: secure ? 'none' : 'lax',
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+      path: '/',
+    });
+    return res.json({ success: true });
   }
 
   const current = entry && entry.reset > now ? entry : { count: 0, reset: now + WINDOW_MS };
@@ -43,7 +72,18 @@ router.post('/login', (req, res) => {
 
 // Permet au dashboard de vérifier qu'une session est toujours valide
 router.get('/verify', (req, res) => {
-  res.json({ valid: verifyAdminToken(readToken(req)) });
+  res.set('Cache-Control', 'no-store').json({ valid: verifyAdminToken(readToken(req)) });
+});
+
+router.post('/logout', rejectUntrustedOrigin, (req, res) => {
+  const secure = req.secure;
+  res.clearCookie(SESSION_COOKIE, {
+    httpOnly: true,
+    secure,
+    sameSite: secure ? 'none' : 'lax',
+    path: '/',
+  });
+  res.set('Cache-Control', 'no-store').json({ success: true });
 });
 
 export default router;

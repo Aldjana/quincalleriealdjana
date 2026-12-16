@@ -1,10 +1,8 @@
 import type { NextFunction, Request, Response } from 'express';
 
-// Render passe par Cloudflare : sans cet en-tête, tous les visiteurs pourraient
-// partager la même IP (celle du proxy) et se bloquer mutuellement.
 function clientKey(req: Request): string {
-  const cfIp = req.headers['cf-connecting-ip'];
-  if (typeof cfIp === 'string' && cfIp) return cfIp;
+  // req.ip utilise trust proxy configuré par l'application. Ne pas faire confiance
+  // directement à un en-tête client comme CF-Connecting-IP (facile à falsifier).
   return req.ip ?? 'unknown';
 }
 

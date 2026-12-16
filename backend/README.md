@@ -33,4 +33,3 @@ Serveur Node.js + MongoDB pour la gestion des produits.
   "description": "Description du produit",
   "featured": true
 }
-VVTTc3bbDwTmcb8j

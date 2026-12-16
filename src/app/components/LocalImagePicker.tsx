@@ -19,6 +19,7 @@ export const LocalImagePicker = ({ selected, onChange, max = 6 }: LocalImagePick
 
     const response = await fetch(`${API_BASE_URL}/api/upload/single`, {
       method: 'POST',
+      credentials: 'include',
       headers: authHeaders(),
       body: formData,
     });

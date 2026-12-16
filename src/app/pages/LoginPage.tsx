@@ -6,7 +6,7 @@ import { API_BASE_URL } from '../../config/api';
 import { usePageTitle } from '../hooks/usePageTitle';
 
 interface LoginPageProps {
-  onLogin: (token: string) => void;
+  onLogin: () => void;
   /** Message informatif (ex. : session expirée) */
   notice?: string;
 }
@@ -27,6 +27,7 @@ export const LoginPage = ({ onLogin, notice = '' }: LoginPageProps) => {
     try {
       const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
         },
@@ -35,9 +36,8 @@ export const LoginPage = ({ onLogin, notice = '' }: LoginPageProps) => {
 
       const data = await response.json().catch(() => ({}));
 
-      if (data.success && data.token) {
-        localStorage.setItem('adminToken', data.token);
-        onLogin(data.token);
+      if (response.ok && data.success) {
+        onLogin();
       } else {
         setError(data.message || 'Email ou mot de passe incorrect');
       }

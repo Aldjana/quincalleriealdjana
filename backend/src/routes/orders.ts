@@ -46,7 +46,11 @@ router.post('/', rateLimit({ windowMs: 15 * 60 * 1000, max: 20 }), async (req, r
       if (!mongoose.isValidObjectId(id) || !Number.isInteger(qty) || qty < 1 || qty > 999) {
         return res.status(400).json({ error: 'Produit ou quantité invalide.' });
       }
-      quantities.set(id, (quantities.get(id) ?? 0) + qty);
+      const totalQuantity = (quantities.get(id) ?? 0) + qty;
+      if (totalQuantity > 999) {
+        return res.status(400).json({ error: 'La quantité maximale par produit est de 999.' });
+      }
+      quantities.set(id, totalQuantity);
     }
 
     // Un produit désactivé ne peut plus être commandé

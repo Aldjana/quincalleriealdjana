@@ -4,8 +4,7 @@ import type { NextFunction, Request, Response } from 'express';
 /**
  * Authentification admin.
  * - Les identifiants viennent UNIQUEMENT des variables d'environnement ADMIN_EMAIL / ADMIN_PASSWORD.
- * - Le jeton est signé (HMAC-SHA256) et expire : il reste valide après un redémarrage du serveur,
- *   et ne peut pas être fabriqué sans le secret.
+ * - Le jeton signé (HMAC-SHA256) est transporté dans un cookie HttpOnly et expire après 7 jours.
  */
 
 const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 jours
@@ -20,11 +19,7 @@ export function getAdminCredentials() {
 function getSecret(): string | null {
   // ADMIN_TOKEN_SECRET, ou JWT_SECRET (nom utilisé par l'ancienne configuration Render)
   const configured = process.env.ADMIN_TOKEN_SECRET || process.env.JWT_SECRET;
-  if (configured) return configured;
-  const creds = getAdminCredentials();
-  if (!creds) return null;
-  // Secret dérivé des identifiants : changer le mot de passe invalide tous les jetons existants
-  return crypto.createHash('sha256').update(`aldjana:${creds.email}:${creds.password}`).digest('hex');
+  return configured && configured.length >= 32 ? configured : null;
 }
 
 const b64url = (buf: Buffer | string) => Buffer.from(buf).toString('base64url');
@@ -61,16 +56,32 @@ export function verifyAdminToken(token: string | undefined | null): boolean {
   }
 }
 
+const SESSION_COOKIE = 'admin_session';
+
 function readToken(req: Request) {
-  const header = req.headers.authorization;
-  if (header?.startsWith('Bearer ')) return header.slice(7).trim();
-  return null;
+  const cookieHeader = req.headers.cookie ?? '';
+  const cookie = cookieHeader.split(';').map((part) => part.trim())
+    .find((part) => part.startsWith(`${SESSION_COOKIE}=`));
+  return cookie ? cookie.slice(SESSION_COOKIE.length + 1) : null;
+}
+
+function isAllowedOrigin(origin: string): boolean {
+  const configured = (process.env.CORS_ORIGINS ?? '')
+    .split(',').map((value) => value.trim()).filter(Boolean);
+  const allowed = configured.length
+    ? configured
+    : ['http://localhost:5173', 'http://localhost:4173'];
+  return allowed.includes(origin);
 }
 
 /** Middleware : bloque la requête si le jeton admin est absent, invalide ou expiré. */
 export function requireAdmin(req: Request, res: Response, next: NextFunction) {
+  const origin = req.get('Origin');
+  if (origin && !isAllowedOrigin(origin)) {
+    return res.status(403).json({ success: false, message: 'Origine non autorisée' });
+  }
   if (verifyAdminToken(readToken(req))) return next();
   res.status(401).json({ success: false, message: 'Authentification requise' });
 }
 
-export { readToken };
+export { readToken, SESSION_COOKIE, isAllowedOrigin };

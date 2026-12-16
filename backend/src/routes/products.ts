@@ -1,7 +1,8 @@
 import { Router } from 'express';
-import Product from '../models/Product.js';
+import mongoose from 'mongoose';
+import Product, { type ProductDocument } from '../models/Product.js';
 import { isUsingFileStore } from '../db/connection.js';
-import { fileStore } from '../store/fileStore.js';
+import { fileStore, type StoredProduct } from '../store/fileStore.js';
 import { requireAdmin } from '../auth/adminAuth.js';
 
 const router = Router();
@@ -35,6 +36,9 @@ router.get('/admin/all', requireAdmin, async (_req, res) => {
 
 router.get('/:id', async (req, res) => {
   try {
+    if (!isUsingFileStore() && !mongoose.isValidObjectId(req.params.id)) {
+      return res.status(404).json({ error: 'Produit introuvable.' });
+    }
     const product = isUsingFileStore()
       ? await fileStore.getById(req.params.id)
       : await Product.findById(req.params.id).lean();
@@ -48,48 +52,89 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-const DEFAULT_IMAGE =
-  'https://images.unsplash.com/photo-1581093616143-1b29f99148d6?auto=format&fit=crop&w=800&q=85';
+function isImageUrl(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 2048) return false;
+  if (value.startsWith('/images/')) return true;
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 
-function normalizeProductImages(body: { image?: string; images?: string[] }) {
-  const images = (body.images?.length ? body.images : body.image ? [body.image] : [])
-    .map((url) => url?.trim())
-    .filter(Boolean) as string[];
+function buildProductPayload(body: unknown, partial = false): Record<string, unknown> | null {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  const input = body as Record<string, unknown>;
+  const output: Record<string, unknown> = {};
+  const has = (key: string) => Object.prototype.hasOwnProperty.call(input, key);
+  const text = (key: string, max: number, required = false) => {
+    if (!has(key)) return !partial && required ? null : undefined;
+    if (typeof input[key] !== 'string') return null;
+    const value = input[key].trim();
+    return value.length > 0 && value.length <= max ? value : null;
+  };
+  const number = (key: string, min: number, max: number, integer = false) => {
+    if (!has(key)) return undefined;
+    const value = input[key];
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max || (integer && !Number.isInteger(value))) return null;
+    return value;
+  };
 
-  const resolved = images.length > 0 ? images : [DEFAULT_IMAGE];
-  return { image: resolved[0], images: resolved };
+  for (const key of ['name', 'category'] as const) {
+    const value = text(key, key === 'name' ? 150 : 100, true);
+    if (value === null) return null;
+    if (value !== undefined) output[key] = value;
+  }
+  for (const [key, min, max, integer] of [
+    ['price', 0, 1_000_000_000, false],
+    ['oldPrice', 0, 1_000_000_000, false],
+    ['stock', 0, 1_000_000, true],
+    ['rating', 0, 5, false],
+  ] as const) {
+    const value = number(key, min, max, integer);
+    if (value === null || (!partial && key === 'price' && value === undefined)) return null;
+    if (value !== undefined) output[key] = value;
+  }
+  for (const key of ['featured', 'active'] as const) {
+    if (!has(key)) continue;
+    if (typeof input[key] !== 'boolean') return null;
+    output[key] = input[key];
+  }
+  if (has('description')) {
+    if (typeof input.description !== 'string' || input.description.length > 5000) return null;
+    output.description = input.description.trim();
+  } else if (!partial) output.description = '';
+
+  if (has('image') || has('images') || !partial) {
+    const source = Array.isArray(input.images) && input.images.length > 0
+      ? input.images
+      : has('image') ? [input.image] : [];
+    if (!Array.isArray(source) || source.length > 10 || source.some((url) => !isImageUrl(url))) return null;
+    const images = source as string[];
+    if (images.length > 0) {
+      output.image = images[0];
+      output.images = images;
+    } else if (!partial) {
+      return null;
+    }
+  }
+  return output;
 }
 
 router.post('/', requireAdmin, async (req, res) => {
   try {
-    const { name, category, price, oldPrice, stock, rating, description, featured, active } = req.body;
-    if (!name?.trim() || !category?.trim() || price == null || Number.isNaN(price)) {
-      return res.status(400).json({ error: 'name, category et price sont obligatoires.' });
+    const payload = buildProductPayload(req.body);
+    if (!payload) return res.status(400).json({ error: 'Données produit invalides.' });
+    if (typeof payload.oldPrice === 'number' && typeof payload.price === 'number' && payload.oldPrice <= payload.price) {
+      payload.oldPrice = 0;
     }
 
-    const { image, images } = normalizeProductImages(req.body);
-
-    const payload = {
-      name,
-      category,
-      price,
-      // Ancien prix barré : seulement s'il est supérieur au prix actuel
-      oldPrice: Number(oldPrice) > Number(price) ? Number(oldPrice) : 0,
-      stock: stock ?? 0,
-      rating: rating ?? 4.5,
-      image,
-      images,
-      description: description || '',
-      featured: featured ?? false,
-      active: active !== false,
-    };
-
     if (isUsingFileStore()) {
-      const saved = await fileStore.create(payload);
+      const saved = await fileStore.create(payload as unknown as Omit<StoredProduct, '_id' | 'createdAt' | 'updatedAt'>);
       return res.status(201).json(saved);
     }
 
-    const newProduct = new Product(payload);
+    const newProduct = new Product(payload as unknown as Partial<ProductDocument>);
     const savedProduct = await newProduct.save();
     res.status(201).json(savedProduct);
   } catch (error) {
@@ -100,13 +145,26 @@ router.post('/', requireAdmin, async (req, res) => {
 
 router.put('/:id', requireAdmin, async (req, res) => {
   try {
+    if (!isUsingFileStore() && !mongoose.isValidObjectId(req.params.id)) {
+      return res.status(404).json({ error: 'Produit introuvable.' });
+    }
+    const payload = buildProductPayload(req.body, true);
+    if (!payload || Object.keys(payload).length === 0) {
+      return res.status(400).json({ error: 'Données produit invalides.' });
+    }
+    if (typeof payload.oldPrice === 'number' && typeof payload.price === 'number' && payload.oldPrice <= payload.price) {
+      payload.oldPrice = 0;
+    }
     if (isUsingFileStore()) {
-      const updated = await fileStore.update(req.params.id, req.body);
+      const updated = await fileStore.update(
+        req.params.id,
+        payload as unknown as Partial<Omit<StoredProduct, '_id' | 'createdAt'>>
+      );
       if (!updated) return res.status(404).json({ error: 'Produit introuvable.' });
       return res.json(updated);
     }
 
-    const updatedProduct = await Product.findByIdAndUpdate(req.params.id, req.body, {
+    const updatedProduct = await Product.findByIdAndUpdate(req.params.id, payload as unknown as Partial<ProductDocument>, {
       new: true,
       runValidators: true,
     });
@@ -123,6 +181,9 @@ router.put('/:id', requireAdmin, async (req, res) => {
 
 router.delete('/:id', requireAdmin, async (req, res) => {
   try {
+    if (!isUsingFileStore() && !mongoose.isValidObjectId(req.params.id)) {
+      return res.status(404).json({ error: 'Produit introuvable.' });
+    }
     if (isUsingFileStore()) {
       const deleted = await fileStore.delete(req.params.id);
       if (!deleted) return res.status(404).json({ error: 'Produit introuvable.' });

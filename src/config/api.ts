@@ -1,10 +1,7 @@
 export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
 
-/** En-tête d'authentification admin (jeton reçu à la connexion). */
-export const authHeaders = (): Record<string, string> => {
-  const token = localStorage.getItem('adminToken');
-  return token ? { Authorization: `Bearer ${token}` } : {};
-};
+/** Les sessions admin sont envoyées automatiquement via un cookie HttpOnly. */
+export const authHeaders = (): Record<string, string> => ({});
 
 /** Session admin expirée ou invalide : on prévient l'application pour revenir à l'écran de connexion. */
 export const ADMIN_UNAUTHORIZED_EVENT = 'admin:unauthorized';
@@ -51,6 +48,7 @@ export const productsAPI = {
   /** Catalogue complet pour l'admin, produits désactivés compris. */
   getAllAdmin: async (): Promise<Product[]> => {
     const response = await fetch(`${API_BASE_URL}/api/products/admin/all`, {
+      credentials: 'include',
       headers: authHeaders(),
       cache: 'no-store',
     });
@@ -62,7 +60,7 @@ export const productsAPI = {
   },
 
   getById: async (id: string): Promise<Product> => {
-    const response = await fetch(`${API_BASE_URL}/api/products/${encodeURIComponent(id)}`);
+    const response = await fetch(`${API_BASE_URL}/api/products/${encodeURIComponent(id)}`, { credentials: 'include' });
     if (response.status === 404) throw new ProductNotFoundError();
     if (!response.ok) throw new Error('Produit introuvable');
     return response.json();
@@ -71,6 +69,7 @@ export const productsAPI = {
   create: async (product: Omit<Product, '_id' | 'id'>): Promise<Product> => {
     const response = await fetch(`${API_BASE_URL}/api/products`, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify(product),
     });
@@ -85,6 +84,7 @@ export const productsAPI = {
   update: async (id: string, product: Partial<Product>): Promise<Product> => {
     const response = await fetch(`${API_BASE_URL}/api/products/${id}`, {
       method: 'PUT',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify(product),
     });
@@ -99,6 +99,7 @@ export const productsAPI = {
   delete: async (id: string): Promise<void> => {
     const response = await fetch(`${API_BASE_URL}/api/products/${id}`, {
       method: 'DELETE',
+      credentials: 'include',
       headers: authHeaders(),
     });
     checkAuth(response);
@@ -123,6 +124,7 @@ async function request<T>(path: string, init: RequestInit & { auth?: boolean } =
   const { auth, headers, ...rest } = init;
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...rest,
+    credentials: 'include',
     headers: {
       ...(rest.body ? { 'Content-Type': 'application/json' } : {}),
       ...(auth ? authHeaders() : {}),

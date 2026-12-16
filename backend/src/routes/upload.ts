@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request, type Response, type NextFunction } from 'express';
 import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
 import dotenv from 'dotenv';
@@ -20,7 +20,7 @@ const storage = multer.memoryStorage();
 
 // Filtre pour accepter uniquement les images
 const fileFilter = (req: any, file: any, cb: any) => {
-  if (file.mimetype.startsWith('image/')) {
+  if (['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(file.mimetype)) {
     cb(null, true);
   } else {
     cb(new Error('Seuls les fichiers image sont autorisés'), false);
@@ -35,8 +35,31 @@ const upload = multer({
   }
 });
 
+// Le type MIME fourni par le navigateur est falsifiable : vérifier les signatures
+// binaires des fichiers avant de les transmettre au service d'images.
+function hasValidImageSignature(buffer: Buffer): boolean {
+  if (buffer.length < 12) return false;
+  const isPng = buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  const isJpeg = buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  const isGif = buffer.subarray(0, 6).toString('ascii').match(/^GIF8[79]a$/) !== null;
+  const isWebp = buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+  return isPng || isJpeg || isGif || isWebp;
+}
+
+function validateUploadedImages(req: Request, res: Response, next: NextFunction) {
+  const files = [
+    ...(req.file ? [req.file] : []),
+    ...(Array.isArray(req.files) ? req.files : []),
+  ];
+  if (files.some((file) => !hasValidImageSignature(file.buffer))) {
+    return res.status(400).json({ error: 'Le fichier envoyé n’est pas une image valide.' });
+  }
+  next();
+}
+
 // Endpoint pour uploader une seule image
-router.post('/single', requireAdmin, upload.single('image'), async (req, res) => {
+router.post('/single', requireAdmin, upload.single('image'), validateUploadedImages, async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: 'Aucun fichier uploadé' });
@@ -79,7 +102,7 @@ router.post('/single', requireAdmin, upload.single('image'), async (req, res) =>
 });
 
 // Endpoint pour uploader plusieurs images
-router.post('/multiple', requireAdmin, upload.array('images', 6), async (req, res) => {
+router.post('/multiple', requireAdmin, upload.array('images', 6), validateUploadedImages, async (req, res) => {
   try {
     if (!req.files || !Array.isArray(req.files) || req.files.length === 0) {
       return res.status(400).json({ error: 'Aucun fichier uploadé' });

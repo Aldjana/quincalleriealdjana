@@ -43,7 +43,7 @@ backend/src/
 |---|---|---|
 | GET | `/api/products`, `/api/products/:id` | Public (produits actifs uniquement) |
 | GET | `/api/products/admin/all` | Admin (produits masqués compris) |
-| POST / PUT / DELETE | `/api/products[/:id]` | Admin (`Authorization: Bearer <jeton>`) |
+| POST / PUT / DELETE | `/api/products[/:id]` | Admin (cookie de session sécurisé) |
 | POST | `/api/upload/single`, `/api/upload/multiple` | Admin |
 | POST | `/api/orders` | Public (20 / 15 min) — prix relus en base |
 | GET / PATCH / DELETE | `/api/orders[/:id]` | Admin |
@@ -88,9 +88,9 @@ Vérifications : `npx tsc --noEmit -p .` et `npm run build` (racine), `npx tsc -
 
 - `MONGO_URI` : chaîne de connexion MongoDB
 - `ADMIN_EMAIL`, `ADMIN_PASSWORD` : identifiants de l'espace admin — **obligatoires** (sans eux, la connexion admin est refusée)
-- `ADMIN_TOKEN_SECRET` (ou `JWT_SECRET`) : secret de signature des sessions admin. S'il est absent, il est dérivé des identifiants admin.
+- `ADMIN_TOKEN_SECRET` (ou `JWT_SECRET`) : secret aléatoire d'au moins 32 caractères, obligatoire pour signer les sessions admin. Le navigateur conserve la session dans un cookie `HttpOnly`.
 - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` : stockage des images
-- `CORS_ORIGINS` (optionnel) : origines autorisées, séparées par des virgules
+- `CORS_ORIGINS` : origines du frontend autorisées, séparées par des virgules (à définir en production)
 
 Ne mettez jamais de vraies valeurs dans un fichier versionné : renseignez-les dans les tableaux de bord Cloudflare / Vercel et Render.
 
