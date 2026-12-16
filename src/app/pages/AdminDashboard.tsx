@@ -46,6 +46,7 @@ import { LocalImagePicker } from '../components/LocalImagePicker';
 import { BrandMark } from '../components/ui/BrandMark';
 import { Pagination, usePagination } from '../components/ui/Pagination';
 import { getCategories } from '../../utils/categories';
+import { getDiscount } from '../../utils/pricing';
 import { usePageTitle } from '../hooks/usePageTitle';
 
 const ADMIN_PER_PAGE = 10;
@@ -89,6 +90,7 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
     name: '',
     category: '',
     price: '',
+    oldPrice: '',
     stock: '',
     rating: '4.5',
     description: '',
@@ -198,6 +200,8 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
         name: formData.name.trim(),
         category: formData.category.trim(),
         price: Number(formData.price) || 0,
+        // Ancien prix barré : gardé seulement s'il est supérieur au prix actuel
+        oldPrice: Number(formData.oldPrice) > (Number(formData.price) || 0) ? Number(formData.oldPrice) : 0,
         stock: Number(formData.stock) || 0,
         rating: Number(formData.rating) || 4.5,
         image: selectedImages[0],
@@ -220,6 +224,7 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
         name: '',
         category: '',
         price: '',
+        oldPrice: '',
         stock: '',
         rating: '4.5',
         description: '',
@@ -275,6 +280,7 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
       name: product.name,
       category: product.category,
       price: String(product.price),
+      oldPrice: product.oldPrice && product.oldPrice > product.price ? String(product.oldPrice) : '',
       stock: String(product.stock ?? 0),
       rating: String(product.rating),
       description: product.description ?? '',
@@ -388,6 +394,7 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
       name: '',
       category: '',
       price: '',
+      oldPrice: '',
       stock: '',
       rating: '4.5',
       description: '',
@@ -841,6 +848,9 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
                             <td className="px-6 py-3.5 text-sm text-slate-600">{product.category}</td>
                             <td className="px-6 py-3.5 text-sm font-semibold whitespace-nowrap text-ink tabular-nums">
                               {product.price.toLocaleString()} <span className="font-mono text-[10px] text-slate-400">FCFA</span>
+                              {product.oldPrice && product.oldPrice > product.price ? (
+                                <del className="block text-xs font-normal text-slate-400">{product.oldPrice.toLocaleString()} FCFA</del>
+                              ) : null}
                             </td>
                             <td className="px-6 py-3.5">
                               <StockBadge stock={product.stock ?? 0} label={String(product.stock ?? 0)} />
@@ -878,6 +888,9 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
                           </p>
                           <div className="mt-1.5 flex flex-wrap items-center gap-2">
                             <span className="text-sm font-semibold text-ink tabular-nums">{product.price.toLocaleString()} FCFA</span>
+                            {product.oldPrice && product.oldPrice > product.price ? (
+                              <del className="text-xs text-slate-400 tabular-nums">{product.oldPrice.toLocaleString()} FCFA</del>
+                            ) : null}
                             <StockBadge stock={product.stock ?? 0} label={`Stock ${product.stock ?? 0}`} />
                           </div>
                           <div className="mt-2">
@@ -976,6 +989,31 @@ export const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
                     <FormField label="Note (0-5)" htmlFor="p-rating">
                       <input id="p-rating" name="rating" type="number" step="0.1" min="0" max="5" inputMode="decimal" value={formData.rating} onChange={handleChange} className={inputClass} />
                     </FormField>
+                  </div>
+
+                  <div className="grid gap-2 sm:grid-cols-3 sm:items-end sm:gap-5">
+                    <FormField label="Ancien prix barré (FCFA)" htmlFor="p-old-price">
+                      <input
+                        id="p-old-price"
+                        name="oldPrice"
+                        type="number"
+                        min="0"
+                        inputMode="numeric"
+                        value={formData.oldPrice}
+                        onChange={handleChange}
+                        placeholder="Facultatif"
+                        aria-describedby="p-old-price-help"
+                        className={inputClass}
+                      />
+                    </FormField>
+                    <p id="p-old-price-help" className="text-xs text-slate-500 sm:col-span-2 sm:pb-3">
+                      {(() => {
+                        const discount = getDiscount({ price: Number(formData.price) || 0, oldPrice: Number(formData.oldPrice) || 0 });
+                        if (discount) return <>Le client verra <del>{discount.oldPrice.toLocaleString('fr-FR')} FCFA</del> → <strong className="text-rose-700">{(Number(formData.price) || 0).toLocaleString('fr-FR')} FCFA (-{discount.percent} %)</strong></>;
+                        if (Number(formData.oldPrice) > 0) return <span className="text-amber-700">L'ancien prix doit être plus élevé que le prix actuel, sinon il n'est pas affiché.</span>;
+                        return 'Pour une promotion : saisissez le prix d\'avant. Il s\'affichera barré avec le pourcentage de réduction. Laissez vide sinon.';
+                      })()}
+                    </p>
                   </div>
 
                   <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-line bg-paper px-4 py-3.5 transition-colors hover:border-slate-300">

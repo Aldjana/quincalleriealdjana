@@ -279,7 +279,6 @@ function ProductSlide({ product, active, onAdd, onView }: { product: Product; ac
       <div className="relative grid h-full grid-cols-1 content-center items-center gap-4 px-6 pb-14 sm:grid-cols-[1.1fr_1fr] sm:px-14 sm:pb-6">
         <div className="order-2 min-w-0 sm:order-1">
           <div className="flex flex-wrap items-center gap-2">
-            {product.featured && <span className="rounded-full bg-amber-400 px-3 py-1 text-xs font-bold text-ink">Top vente</span>}
             <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-brand shadow-sm">{product.category}</span>
           </div>
           <h2 className="display mt-3 line-clamp-2 text-[1.6rem] text-ink sm:mt-4 sm:text-[2.4rem] lg:text-[2.7rem]">{product.name}</h2>

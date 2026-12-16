@@ -4,6 +4,8 @@ export interface ProductDocument {
   name: string;
   category: string;
   price: number;
+  /** Ancien prix affiché barré (promotion) ; 0 ou absent = pas de promotion */
+  oldPrice?: number;
   image: string;
   images?: string[];
   description?: string;
@@ -21,6 +23,7 @@ const productSchema = new mongoose.Schema<ProductDocument>(
     name: { type: String, required: true, trim: true },
     category: { type: String, required: true, trim: true },
     price: { type: Number, required: true },
+    oldPrice: { type: Number, default: 0, min: 0 },
     image: {
       type: String,
       required: true,

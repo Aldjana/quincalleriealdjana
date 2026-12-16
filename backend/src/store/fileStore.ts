@@ -11,6 +11,7 @@ export interface StoredProduct {
   name: string;
   category: string;
   price: number;
+  oldPrice?: number;
   image: string;
   images?: string[];
   description?: string;

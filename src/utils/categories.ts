@@ -6,6 +6,22 @@ export const categoryKey = (name: string | null | undefined) =>
 
 export const sameCategory = (a: string | null | undefined, b: string | null | undefined) => categoryKey(a) === categoryKey(b);
 
+/**
+ * Catégories ajoutées en plus de celles de l'admin : elles regroupent les produits
+ * dont le nom contient un mot-clé, quelle que soit leur catégorie d'origine.
+ * Ex. : le produit « Mixeur » (catégorie Outils) apparaît aussi dans « Mixeur ».
+ */
+const KEYWORD_CATEGORIES: { name: string; keywords: RegExp }[] = [{ name: 'Mixeur', keywords: /\bmixeurs?\b|\bblender/ }];
+
+const keywordMatch = (product: Product, keywords: RegExp) => keywords.test(categoryKey(product.name));
+
+/** Le produit appartient-il à cette catégorie (catégorie de l'admin ou catégorie par mot-clé) ? */
+export function isInCategory(product: Product, name: string) {
+  if (sameCategory(product.category, name)) return true;
+  const extra = KEYWORD_CATEGORIES.find((c) => sameCategory(c.name, name));
+  return !!extra && keywordMatch(product, extra.keywords);
+}
+
 export interface CategoryInfo {
   name: string;
   count: number;
@@ -24,6 +40,15 @@ export function getCategories(products: Product[]): CategoryInfo[] {
     if (!key) continue;
     const entry = map.get(key) ?? { name: p.category.trim(), items: [] };
     entry.items.push(p);
+    map.set(key, entry);
+  }
+  // Catégories par mot-clé : ajoutées (ou complétées) si au moins un produit correspond
+  for (const { name, keywords } of KEYWORD_CATEGORIES) {
+    const matches = products.filter((p) => keywordMatch(p, keywords));
+    if (matches.length === 0) continue;
+    const key = categoryKey(name);
+    const entry = map.get(key) ?? { name, items: [] };
+    for (const p of matches) if (!entry.items.includes(p)) entry.items.push(p);
     map.set(key, entry);
   }
   return [...map.values()]

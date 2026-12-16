@@ -50,7 +50,7 @@ export const PromoBanner = ({ products = [] }: PromoBannerProps) => {
             {/* Collage de vrais produits */}
             <div className="relative hidden h-64 lg:block">
               {images.length > 0 ? (
-                images.map((src, i) => (
+                images.map((src, i) => (  
                   <img
                     key={`${src}-${i}`}
                     src={src}

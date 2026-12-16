@@ -22,7 +22,8 @@ import { ProductGallery } from '../components/ProductGallery';
 import { OrderModal } from '../components/ui/OrderModal';
 import { ProductCard } from '../components/ui/ProductCard';
 import { WhatsAppIcon } from '../components/ui/BrandIcons';
-import { PageLoader, Price, Stars, Toast } from '../components/ui/primitives';
+import { OldPrice, PageLoader, Price, Stars, Toast } from '../components/ui/primitives';
+import { getDiscount } from '../../utils/pricing';
 import { useCart } from '../context/CartContext';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { OrderRejectedError, submitOrder } from '../../services/orders';
@@ -176,6 +177,7 @@ export const ProductDetailPage = () => {
 
   const maxQuantity = selectedProduct?.stock && selectedProduct.stock > 0 ? selectedProduct.stock : 99;
   const total = (selectedProduct?.price ?? 0) * quantity;
+  const discount = selectedProduct ? getDiscount(selectedProduct) : null;
 
   const changeQuantity = (next: number) => {
     setQuantity(Math.min(maxQuantity, Math.max(1, Math.floor(next) || 1)));
@@ -401,9 +403,16 @@ export const ProductDetailPage = () => {
                   <p className="eyebrow text-[10px] text-slate-500">Prix unitaire</p>
                   <Price
                     value={selectedProduct.price}
-                    className="display mt-1 block text-[2.4rem] leading-none text-ink sm:text-5xl"
+                    className={`display mt-1 block text-[2.4rem] leading-none sm:text-5xl ${discount ? 'text-rose-700' : 'text-ink'}`}
                     currencyClassName="text-brand-deep"
                   />
+                  {discount && (
+                    <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                      <OldPrice value={discount.oldPrice} className="font-medium" />
+                      <span className="rounded-full bg-rose-600 px-2 py-0.5 text-xs font-bold text-white tabular-nums">-{discount.percent} %</span>
+                      <span className="font-semibold text-rose-700">Vous économisez {discount.saving.toLocaleString('fr-FR')} FCFA</span>
+                    </p>
+                  )}
                 </div>
                 {lowStock && (
                   <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">

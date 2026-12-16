@@ -40,6 +40,14 @@ export const Price = ({
   </span>
 );
 
+/** Ancien prix barré (promotion), lu « Ancien prix : … » par les lecteurs d'écran. */
+export const OldPrice = ({ value, className = '' }: { value: number; className?: string }) => (
+  <del className={`whitespace-nowrap text-slate-500 tabular-nums decoration-rose-500/70 decoration-2 ${className}`}>
+    <span className="sr-only">Ancien prix : </span>
+    {value.toLocaleString('fr-FR')} FCFA
+  </del>
+);
+
 /* ---------------------------------------------------------------- Toast */
 
 export const Toast = ({

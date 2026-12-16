@@ -9,7 +9,7 @@ import { OrderModal } from '../components/ui/OrderModal';
 import { Price, ProductGridSkeleton, Toast } from '../components/ui/primitives';
 import { useCart } from '../context/CartContext';
 import { Pagination, usePagination } from '../components/ui/Pagination';
-import { getCategories, sameCategory } from '../../utils/categories';
+import { getCategories, isInCategory, sameCategory } from '../../utils/categories';
 import { usePageTitle } from '../hooks/usePageTitle';
 
 const PRODUCTS_PER_PAGE = 12;
@@ -102,7 +102,7 @@ export const ProductsPage = () => {
         (product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
           product.category.toLowerCase().includes(searchTerm.toLowerCase()) ||
           (product.description && product.description.toLowerCase().includes(searchTerm.toLowerCase()))) &&
-        (!category || sameCategory(product.category, category)) &&
+        (!category || isInCategory(product, category)) &&
         (!inStockOnly || (product.stock ?? 0) > 0)
     );
     if (sort === 'price-asc') return [...list].sort((a, b) => a.price - b.price);

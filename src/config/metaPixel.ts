@@ -35,10 +35,13 @@ export const initMetaPixel = () => {
     return;
   }
 
-  // Vérifier si déjà initialisé pour éviter les doublons
+  // Vérifier si déjà initialisé pour éviter les doublons.
+  // Le drapeau est posé tout de suite : en développement, React monte l'app deux fois
+  // d'affilée, et un drapeau posé plus tard laissait passer un 2e « init » (+ un 2e PageView).
   if (window.metaPixelInitialized) {
     return;
   }
+  window.metaPixelInitialized = true;
 
   // Méthode officielle Meta Pixel (IIFE)
   // @ts-ignore - Script officiel Meta Pixel, typage complexe ignoré intentionnellement
@@ -65,14 +68,9 @@ export const initMetaPixel = () => {
     else window.addEventListener('load', whenIdle, { once: true });
   })(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
 
-  // Attendre un peu que le script soit chargé avant d'initialiser
-  setTimeout(() => {
-    if (window.fbq) {
-      window.fbq('init', META_PIXEL_CONFIG.PIXEL_ID);
-      window.fbq('track', 'PageView');
-      window.metaPixelInitialized = true;
-    }
-  }, 100);
+  // fbq existe déjà (file d'attente) : les appels sont rejoués quand le script Meta arrive.
+  window.fbq('init', META_PIXEL_CONFIG.PIXEL_ID);
+  window.fbq('track', 'PageView');
 };
 
 // Tracker un événement Meta Pixel

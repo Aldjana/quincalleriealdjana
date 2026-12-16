@@ -1,7 +1,8 @@
 import { ShoppingCart, ShoppingBag, Eye, ArrowRight } from 'lucide-react';
 import { type Product } from '../../../config/api';
 import { ProductGallery } from '../ProductGallery';
-import { Price, Stars } from './primitives';
+import { OldPrice, Price, Stars } from './primitives';
+import { getDiscount } from '../../../utils/pricing';
 
 interface ProductCardProps {
   product: Product;
@@ -26,6 +27,7 @@ export const ProductCard = ({
 }: ProductCardProps) => {
   const inStock = product.stock === undefined || product.stock > 0;
   const Heading = headingLevel;
+  const discount = getDiscount(product);
 
   return (
     <article
@@ -47,16 +49,16 @@ export const ProductCard = ({
           </span>
         </button>
 
-        <span className="pointer-events-none absolute inset-x-4 top-4 flex items-start justify-between gap-2 sm:inset-x-5 sm:top-5">
-          {product.featured ? (
-            <span className="rounded-full bg-amber-400 px-2.5 py-1 text-[10px] font-bold tracking-wide text-ink uppercase shadow-sm sm:text-[11px]">
-              Top vente
+        <span className="pointer-events-none absolute inset-x-4 top-4 flex flex-wrap items-start justify-between gap-1.5 sm:inset-x-5 sm:top-5">
+          {discount ? (
+            <span className="rounded-full bg-rose-600 px-2 py-1 text-[10px] font-bold whitespace-nowrap text-white tabular-nums shadow-sm sm:px-2.5 sm:text-[11px]">
+              -{discount.percent} %
             </span>
           ) : (
             <span />
           )}
           <span
-            className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold shadow-sm sm:text-[11px] ${
+            className={`ml-auto inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold whitespace-nowrap shadow-sm sm:text-[11px] ${
               inStock ? 'bg-emerald-700 text-white' : 'bg-rose-600 text-white'
             }`}
           >
@@ -65,7 +67,7 @@ export const ProductCard = ({
         </span>
       </div>
 
-      <div className="flex flex-1 flex-col p-3 sm:p-4">
+      <div className="@container flex flex-1 flex-col p-3 sm:p-4">
         <p className="truncate text-[11px] font-bold tracking-wide text-brand uppercase">{product.category}</p>
 
         <Heading className="mt-1 line-clamp-2 min-h-[2.5rem] text-[14px] leading-snug font-bold text-ink sm:text-[15px]">
@@ -82,23 +84,35 @@ export const ProductCard = ({
         {product.description && <p className="mt-2 hidden line-clamp-2 text-[13px] leading-relaxed text-slate-500 sm:block">{product.description}</p>}
 
         <div className="mt-auto pt-3 sm:pt-4">
-          <div className="flex items-end justify-between gap-2">
-            <Price value={product.price} className="text-lg font-extrabold text-ink sm:text-xl" currencyClassName="text-slate-500" />
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <Price
+              value={product.price}
+              className={`text-lg font-extrabold sm:text-xl ${discount ? 'text-rose-700' : 'text-ink'}`}
+              currencyClassName="text-slate-500"
+            />
+            {discount && <OldPrice value={discount.oldPrice} className="text-[12px] font-medium sm:text-[13px]" />}
           </div>
 
-          <div className="mt-3 grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
+          {/* Petit bouton panier (icône) + Commander, sur une seule ligne */}
+          <div className="mt-3 flex items-center gap-1.5 @[13rem]:gap-2">
             <button
               type="button"
               onClick={() => onAddToCart(product)}
               disabled={!inStock}
-              className="btn btn-primary rounded-full px-3 disabled:bg-slate-300 disabled:shadow-none"
+              className="btn btn-primary h-11 w-11 shrink-0 rounded-full px-0 disabled:bg-slate-300 disabled:shadow-none @[18rem]:w-auto @[18rem]:px-4"
               aria-label={`Ajouter ${product.name} au panier`}
+              title="Ajouter au panier"
             >
-              <ShoppingCart className="h-4 w-4 shrink-0" />
-              Panier
+              <ShoppingCart className="h-[18px] w-[18px] shrink-0" />
+              <span className="hidden @[18rem]:inline">Panier</span>
             </button>
-            <button type="button" onClick={() => onOrder(product)} disabled={!inStock} className="btn rounded-full bg-amber-400 px-3 text-ink hover:bg-amber-300">
-              <ShoppingBag className="h-4 w-4 shrink-0" />
+            <button
+              type="button"
+              onClick={() => onOrder(product)}
+              disabled={!inStock}
+              className="btn h-11 min-w-0 flex-1 rounded-full bg-amber-400 px-2 text-[13px] text-ink hover:bg-amber-300 @[13rem]:px-3 @[13rem]:text-sm"
+            >
+              <ShoppingBag className="hidden h-4 w-4 shrink-0 @[11rem]:block" />
               Commander
             </button>
           </div>

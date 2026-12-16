@@ -28,6 +28,8 @@ export interface Product {
   id?: number;
   name: string;
   price: number;
+  /** Ancien prix affiché barré (promotion) ; 0 ou absent = pas de promotion */
+  oldPrice?: number;
   image: string;
   images?: string[];
   category: string;

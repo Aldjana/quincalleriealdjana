@@ -62,7 +62,7 @@ function normalizeProductImages(body: { image?: string; images?: string[] }) {
 
 router.post('/', requireAdmin, async (req, res) => {
   try {
-    const { name, category, price, stock, rating, description, featured, active } = req.body;
+    const { name, category, price, oldPrice, stock, rating, description, featured, active } = req.body;
     if (!name?.trim() || !category?.trim() || price == null || Number.isNaN(price)) {
       return res.status(400).json({ error: 'name, category et price sont obligatoires.' });
     }
@@ -73,6 +73,8 @@ router.post('/', requireAdmin, async (req, res) => {
       name,
       category,
       price,
+      // Ancien prix barré : seulement s'il est supérieur au prix actuel
+      oldPrice: Number(oldPrice) > Number(price) ? Number(oldPrice) : 0,
       stock: stock ?? 0,
       rating: rating ?? 4.5,
       image,
