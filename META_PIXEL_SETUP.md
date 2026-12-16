@@ -12,9 +12,9 @@ L'intégration Meta Pixel a été ajoutée à votre boutique e-commerce avec les
 - **Purchase** : Tracké UNIQUEMENT après l'envoi réussi à EmailJS
 
 ### � Devise utilisée
-- **Devise Meta Pixel** : USD (Meta n'accepte pas XOF)
+- **Devise Meta Pixel** : XOF (franc CFA BCEAO, code ISO 4217)
 - **Montants réels** : Gardés en FCFA dans votre système
-- **Conversion** : Les montants sont envoyés tels quels à Meta pour le tracking
+- **Conversion** : Les montants en FCFA sont envoyés avec la devise XOF
 
 ### �🔒 Sécurité et fiabilité
 - L'événement **Purchase** n'est déclenché qu'après confirmation de l'envoi EmailJS
@@ -109,7 +109,7 @@ Dans votre dashboard Vercel :
 
 ## 📊 Devise configurée
 
-- **Devise** : `XOF` (Franc CFA Ouest Africain)
+- **Devise** : `XOF` (Franc CFA BCEAO)
 - **Montants** : Calculés automatiquement depuis votre système existant
 
 ## 🚨 Points importants

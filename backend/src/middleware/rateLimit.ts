@@ -21,16 +21,18 @@ export function rateLimit({ windowMs, max }: { windowMs: number; max: number }) 
     let bucket = buckets.get(key);
 
     if (!bucket || bucket.resetAt <= now) {
+      if (bucket) buckets.delete(key);
+      // Garde une borne mémoire stricte sans parcourir toute la table à chaque requête.
+      while (buckets.size >= 5000) {
+        const oldestKey = buckets.keys().next().value;
+        if (oldestKey === undefined) break;
+        buckets.delete(oldestKey);
+      }
       bucket = { count: 0, resetAt: now + windowMs };
       buckets.set(key, bucket);
     }
 
     bucket.count += 1;
-
-    // Nettoyage opportuniste des entrées expirées
-    if (buckets.size > 1000) {
-      for (const [k, b] of buckets) if (b.resetAt <= now) buckets.delete(k);
-    }
 
     if (bucket.count > max) {
       res.setHeader('Retry-After', Math.ceil((bucket.resetAt - now) / 1000));

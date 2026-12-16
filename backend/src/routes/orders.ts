@@ -21,16 +21,22 @@ function generateOrderNumber(): string {
 router.post('/', rateLimit({ windowMs: 15 * 60 * 1000, max: 20 }), async (req, res) => {
   try {
     const body = req.body ?? {};
-    const customer = {
+    const customerInput = {
       name: cleanText(body.customer?.name, { min: 2, max: 100 }),
       phone: cleanPhone(body.customer?.phone),
       address: cleanText(body.customer?.address, { min: 3, max: 300 }),
       note: cleanText(body.customer?.note, { max: 500 }),
     };
-    if (!customer.name) return res.status(400).json({ error: 'Nom invalide.' });
-    if (!customer.phone) return res.status(400).json({ error: 'Numéro de téléphone invalide.' });
-    if (!customer.address) return res.status(400).json({ error: 'Adresse invalide.' });
-    if (customer.note === null) return res.status(400).json({ error: 'Note trop longue (500 caractères max).' });
+    if (!customerInput.name) return res.status(400).json({ error: 'Nom invalide.' });
+    if (!customerInput.phone) return res.status(400).json({ error: 'Numéro de téléphone invalide.' });
+    if (!customerInput.address) return res.status(400).json({ error: 'Adresse invalide.' });
+    if (customerInput.note === null) return res.status(400).json({ error: 'Note trop longue (500 caractères max).' });
+    const customer = {
+      name: customerInput.name,
+      phone: customerInput.phone,
+      address: customerInput.address,
+      note: customerInput.note ?? '',
+    };
 
     const rawItems: unknown[] = Array.isArray(body.items) ? body.items : [];
     if (rawItems.length === 0 || rawItems.length > 50) {
@@ -91,7 +97,7 @@ router.post('/', rateLimit({ windowMs: 15 * 60 * 1000, max: 20 }), async (req, r
 router.get('/', requireAdmin, async (req, res) => {
   try {
     const status = typeof req.query.status === 'string' ? req.query.status : '';
-    const filter = ORDER_STATUSES.includes(status as OrderStatus) ? { status } : {};
+    const filter = ORDER_STATUSES.includes(status as OrderStatus) ? { status: status as OrderStatus } : {};
     const orders = await Order.find(filter).sort({ createdAt: -1 }).limit(500).lean();
     res.set('Cache-Control', 'no-store').json(orders);
   } catch (error) {

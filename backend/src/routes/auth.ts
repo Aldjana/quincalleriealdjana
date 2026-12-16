@@ -19,17 +19,10 @@ function rejectUntrustedOrigin(req: express.Request, res: express.Response, next
 router.post('/login', rejectUntrustedOrigin, (req, res) => {
   const ip = req.ip || 'unknown';
   const now = Date.now();
-  const entry = attempts.get(ip);
-  // Nettoyage périodique pour que les IPs expirées ne restent pas en mémoire.
-  if (attempts.size > 1000) {
-    for (const [key, value] of attempts) {
-      if (value.reset <= now) attempts.delete(key);
-    }
-    while (attempts.size > 5000) {
-      const oldestKey = attempts.keys().next().value;
-      if (oldestKey === undefined) break;
-      attempts.delete(oldestKey);
-    }
+  let entry = attempts.get(ip);
+  if (entry && entry.reset <= now) {
+    attempts.delete(ip);
+    entry = undefined;
   }
   if (entry && entry.reset > now && entry.count >= MAX_ATTEMPTS) {
     return res.status(429).json({ success: false, message: 'Trop de tentatives. Réessayez dans quelques minutes.' });
@@ -64,9 +57,16 @@ router.post('/login', rejectUntrustedOrigin, (req, res) => {
     return res.json({ success: true });
   }
 
-  const current = entry && entry.reset > now ? entry : { count: 0, reset: now + WINDOW_MS };
-  current.count += 1;
-  attempts.set(ip, current);
+  if (!entry) {
+    while (attempts.size >= 5000) {
+      const oldestKey = attempts.keys().next().value;
+      if (oldestKey === undefined) break;
+      attempts.delete(oldestKey);
+    }
+    entry = { count: 0, reset: now + WINDOW_MS };
+  }
+  entry.count += 1;
+  attempts.set(ip, entry);
   res.status(401).json({ success: false, message: 'Email ou mot de passe incorrect' });
 });
 

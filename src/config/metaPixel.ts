@@ -12,7 +12,7 @@ declare global {
 
 export const META_PIXEL_CONFIG = {
   PIXEL_ID: import.meta.env.VITE_META_PIXEL_ID as string || '',
-  CURRENCY: 'USD' // Meta n'accepte pas XOF, on utilise USD pour le tracking
+  CURRENCY: 'XOF'
 };
 
 // Types pour les événements Meta Pixel
@@ -70,7 +70,6 @@ export const initMetaPixel = () => {
 
   // fbq existe déjà (file d'attente) : les appels sont rejoués quand le script Meta arrive.
   window.fbq('init', META_PIXEL_CONFIG.PIXEL_ID);
-  window.fbq('track', 'PageView');
 };
 
 // Tracker un événement Meta Pixel
@@ -158,7 +157,7 @@ export const metaPixelEvents = {
       eventName: 'Purchase',
       parameters: {
         value: totalValue,
-        currency: 'USD', // Meta n'accepte pas XOF, on utilise USD pour le tracking
+        currency: META_PIXEL_CONFIG.CURRENCY,
         eventID: orderId // Pour éviter les doublons
       }
     });
